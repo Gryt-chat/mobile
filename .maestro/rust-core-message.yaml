@@ -1,0 +1,23 @@
+appId: chat.gryt.app
+name: Send a message through the Rust core
+tags:
+  - rust-core
+---
+- runFlow: subflows/join.yaml
+- tapOn: "You"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Use the Rust core"
+    centerElement: true
+- tapOn: "Use the Rust core"
+- tapOn: "Back"
+- tapOn: "Server"
+- tapOn: "General"
+- tapOn: "Message #General.*"
+- inputText: "through the core"
+- tapOn: "Send"
+- tapOn: "Agree"
+- extendedWaitUntil:
+    visible: ".*through the core. Hold for actions"
+    timeout: 10000
+- assertNotVisible: ".*Not delivered.*"

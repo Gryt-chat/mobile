@@ -41,6 +41,7 @@ import { APPEARANCE_OPTIONS } from "./appearanceChoice";
 import { themeName } from "./appearanceTheme";
 import { useTabBarSpace } from "../shell/TabBar";
 import { youPage } from "../shell/twoPane";
+import { rustCoreOffered, setRustCore, useRustCoreOn } from "../connection/rustCoreSwitch";
 
 const SITE = "https://gryt.chat";
 const DOCS = "https://docs.gryt.chat";
@@ -151,6 +152,7 @@ export function PreferencesScreen({ embedded }: { embedded?: boolean } = {}) {
         {/* One row, and the screen behind it is where the warnings are. */}
         <Group title="Advanced">
           <AuthServerRow />
+          {rustCoreOffered ? <RustCoreRow /> : null}
         </Group>
 
         <Group title="About">
@@ -407,6 +409,33 @@ function SoundsRow() {
         </Text>
       </View>
       <Switch checked={sounds} onCheckedChange={setSounds} />
+    </View>
+  );
+}
+
+function RustCoreRow() {
+  const theme = useTheme();
+  const on = useRustCoreOn();
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.space(3),
+        paddingHorizontal: theme.space(4),
+        paddingVertical: theme.space(3),
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={{ color: theme.color.text, fontSize: 16, fontWeight: "500" }}>
+          Rust core
+        </Text>
+        <Text style={{ color: theme.color.muted, fontSize: 13, lineHeight: 18 }}>
+          Channels and plain messages go through the new core. Test builds only.
+        </Text>
+      </View>
+      <Switch checked={on} onCheckedChange={setRustCore} accessibilityLabel="Use the Rust core" />
     </View>
   );
 }

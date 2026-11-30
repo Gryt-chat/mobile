@@ -14,6 +14,8 @@ import { useGrytAccount } from "../account/AccountProvider";
 import { useServerScheme } from "../servers/useServerScheme";
 import type { JoinedServer } from "../servers/store";
 import { useConnection, type Connection } from "./useConnection";
+import { useRustCore } from "./useRustCore";
+import { useRustCoreOn } from "./rustCoreSwitch";
 import { isSystemMessage } from "../chat/system";
 import { plainText } from "../chat/messageAbilities";
 import type { Channel, Member, Message, ServerDetails } from "./types";
@@ -251,7 +253,8 @@ function ServerConnection({
   /* Resolved here rather than inside the connection because it can involve a round
    * trip, and an effect that opens a socket should not wait on a fetch. */
   const address = useServerScheme(server.host);
-  const connection = useConnection(server.host, nickname, address, getAccessToken);
+  const js = useConnection(server.host, nickname, address, getAccessToken);
+  const connection = useRustCore(useRustCoreOn() ? server.host : null, nickname, address.scheme === "https", js);
   const suppressEveryone = useSuppressEveryone(server.host);
 
   useEffect(() => {
