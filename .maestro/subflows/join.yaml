@@ -23,10 +23,14 @@ tags:
 - tapOn: "Add Maestro test"
 - tapOn: "Not now"
 - tapOn: "Skip"
-# The server tour can follow the first one, over the channel list.
+# The tour can open a second time, over the channel list.
+- extendedWaitUntil:
+    visible: "Skip"
+    timeout: 15000
+    optional: true
 - runFlow:
     when:
-      visible: "1/4"
+      visible: "Skip"
     commands:
       - tapOn: "Skip"
 - extendedWaitUntil:
