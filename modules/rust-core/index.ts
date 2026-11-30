@@ -2,7 +2,7 @@ import { requireOptionalNativeModule, type EventSubscription } from "expo-module
 
 interface RustCoreModule {
   isAvailable(): boolean;
-  open(id: string): boolean;
+  open(id: string, seedHex: string | null): boolean;
   send(id: string, json: string): boolean;
   close(id: string): void;
   addListener(event: "onEvent", listener: (payload: { id: string; json: string }) => void): EventSubscription;
@@ -24,8 +24,28 @@ export interface RustMessage {
   created_at?: string | number | null;
 }
 
+export interface RustDmContent {
+  type: "message" | "edit" | "delete" | "reaction";
+  id: string;
+  v?: number;
+  text?: string;
+  replyTo?: string;
+  attachments?: Record<string, object>;
+  emoji?: string;
+  action?: "add" | "remove";
+}
+
+type RustDmIncoming = { conversation_id: string; seq: number; sender_id: string; device_id: string; at: number; id: string; content: RustDmContent };
+
 export type RustEvent =
   | { type: "ready"; server: string; me: string | null }
+  | { type: "mls_ready"; device_id: string }
+  | { type: "mls_removed" }
+  | { type: "mls_error"; message: string }
+  | ({ type: "dm_message" | "dm_change" } & RustDmIncoming)
+  | { type: "dm_mode"; conversation_id: string; peer: string; mode: "mls" | "sealed_v1" | "refused"; reason: string | null }
+  | { type: "dm_sent" | "dm_waiting"; conversation_id: string; id: string }
+  | { type: "dm_failed"; conversation_id: string; id: string; error: string }
   | { type: "channels"; channels: RustChannel[] }
   | ({ type: "message" } & RustMessage)
   | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }
@@ -50,7 +70,9 @@ export type RustVoiceEvent =
     };
 
 export type RustCommand =
-  | { type: "connect"; host: string; secure: boolean; nickname: string; secret: string }
+  | { type: "connect"; host: string; secure: boolean; nickname: string; secret?: string; scope?: string }
+  | { type: "dm_send"; conversation_id: string; content: RustDmContent }
+  | { type: "dm_mode"; conversation_id: string; peer: string }
   | { type: "join"; conversation_id: string }
   | { type: "send"; conversation_id: string; text: string }
   | { type: "voice_join"; channel_id: string }
@@ -67,7 +89,7 @@ const native = requireOptionalNativeModule<RustCoreModule>("RustCore");
 
 export const rustCoreAvailable = native?.isAvailable() ?? false;
 
-export function openRustSession(onEvent: (event: RustEvent) => void): RustSession | null {
+export function openRustSession(onEvent: (event: RustEvent) => void, seedHex: string | null = null): RustSession | null {
   if (!native || !rustCoreAvailable) return null;
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const subscription = native.addListener("onEvent", (payload) => {
@@ -75,7 +97,7 @@ export function openRustSession(onEvent: (event: RustEvent) => void): RustSessio
   });
   let opened = false;
   try {
-    opened = native.open(id);
+    opened = native.open(id, seedHex);
   } catch (error) {
     console.warn("[rust-core] open failed", error);
   }
