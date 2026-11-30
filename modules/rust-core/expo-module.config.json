@@ -1,0 +1,16 @@
+{
+  "platforms": [
+    "ios",
+    "android"
+  ],
+  "ios": {
+    "modules": [
+      "RustCoreModule"
+    ]
+  },
+  "android": {
+    "modules": [
+      "chat.gryt.rustcore.RustCoreModule"
+    ]
+  }
+}
