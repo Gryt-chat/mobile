@@ -432,7 +432,7 @@ function RustCoreRow() {
           Rust core
         </Text>
         <Text style={{ color: theme.color.muted, fontSize: 13, lineHeight: 18 }}>
-          Channels and plain messages go through the new core. Test builds only.
+          Channels, plain messages and voice go through the new core. Test builds only.
         </Text>
       </View>
       <Switch checked={on} onCheckedChange={setRustCore} accessibilityLabel="Use the Rust core" />

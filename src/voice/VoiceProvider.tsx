@@ -18,12 +18,12 @@ import { useAnnounceVoiceState } from "./useAnnounceVoiceState";
  * how to ask this server for a room. A null target is "nothing to do", not an error.
  */
 export function VoiceProvider({ children }: { children?: ReactNode }) {
-  const { socket, online, state } = useServerConnection();
+  const { socket, online, state, coreVoice } = useServerConnection();
   const { voice, voiceChannel } = useShell();
 
   /* The other half of muting: `voiceConfigFrom` makes the microphone go quiet, and this
    * is what makes anybody else know it did. */
-  useAnnounceVoiceState(socket, online, voice, voiceChannel?.id ?? null);
+  useAnnounceVoiceState(coreVoice ? null : socket, online, voice, voiceChannel?.id ?? null);
 
   const host = state.status === "ready" ? (state.details?.server_id ?? "") : "";
 

@@ -26,6 +26,7 @@ import { rememberGuestScope } from "../identity/guestHistory";
 import { mayClaim } from "../identity/identityClaims";
 import { cacheDetails, readCachedDetails, type ReadyState } from "./detailsCache";
 import { applyFileAccess, clearTokens, readTokens, restoreFileToken, writeTokens } from "./tokens";
+import type { CoreVoiceLink } from "./rustCore";
 import type { ConnectionState, ServerDetails } from "./types";
 
 /**
@@ -99,6 +100,7 @@ export interface Connection {
   rejoin: () => Promise<void>;
   /** Dial again now, keeping the session: "Try now" on a server that isn't answering. */
   reconnect: () => void;
+  coreVoice?: CoreVoiceLink;
 }
 
 export function useConnection(
