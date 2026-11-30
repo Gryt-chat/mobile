@@ -22,7 +22,17 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
  * Read the seed, making one the first time. Stored as hex rather than base64url: it is
  * never transmitted, so size does not matter and unambiguity does.
  */
-export async function getOrCreateSeed(): Promise<Uint8Array> {
+let pending: Promise<Uint8Array> | null = null;
+
+export function getOrCreateSeed(): Promise<Uint8Array> {
+  // Callers on first launch race; without one shared read each could make and save its own seed.
+  pending ??= readOrCreateSeed().finally(() => {
+    pending = null;
+  });
+  return pending;
+}
+
+async function readOrCreateSeed(): Promise<Uint8Array> {
   const existing = await SecureStore.getItemAsync(SEED_KEY, OPTIONS);
 
   if (existing) {

@@ -8,7 +8,8 @@ vi.mock("expo-secure-store", () => ({
   setItemAsync: async (k: string, v: string) => void keychain.set(k, v),
   deleteItemAsync: async (k: string) => void keychain.delete(k),
 }));
-vi.mock("expo-crypto", () => ({ getRandomBytes: (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 3) % 251) }));
+let draws = 0;
+vi.mock("expo-crypto", () => ({ getRandomBytes: (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 3 + draws++) % 251) }));
 vi.mock("../../modules/synced-seed", () => ({
   readSyncedSeed: async () => icloud,
   writeSyncedSeed: async (hex: string) => {
@@ -49,6 +50,14 @@ describe("the seed in iCloud Keychain (GRYT-1879)", () => {
     keychain.set(SEED_KEY, toHex(mine));
     expect(await getOrCreateSeed()).toEqual(mine);
     expect(icloud, "a different seed in iCloud is left alone").toBe(toHex(OTHER));
+  });
+
+  it("makes one seed when several callers ask at once on first launch (GRYT-2543)", async () => {
+    const [a, b, c] = await Promise.all([getOrCreateSeed(), getOrCreateSeed(), getOrCreateSeed()]);
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+    expect(keychain.get(SEED_KEY)).toBe(toHex(a));
+    expect(await getOrCreateSeed()).toEqual(a);
   });
 
   it("follows a restore or a link into iCloud, since that's the account's key now", async () => {
