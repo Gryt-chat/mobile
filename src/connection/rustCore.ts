@@ -1,6 +1,6 @@
 import type { Socket } from "socket.io-client";
 
-import type { RustChannel, RustMessage } from "../../modules/rust-core";
+import type { RustChannel, RustCommand, RustEvent, RustMessage } from "../../modules/rust-core";
 import type { Channel, ConnectionState, Message } from "./types";
 
 type Listener = Parameters<Socket["on"]>[1];
@@ -11,6 +11,11 @@ export interface RustLink {
   send(conversationId: string, text: string, nonce?: string): void;
   listen(event: "chat:new" | "chat:history", cb: Listener): void;
   unlisten(event: "chat:new" | "chat:history", cb: Listener): void;
+}
+
+export interface CoreVoiceLink {
+  send(command: RustCommand): void;
+  listen(cb: (event: RustEvent) => void): () => void;
 }
 
 interface Outgoing {

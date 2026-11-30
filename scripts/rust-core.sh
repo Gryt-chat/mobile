@@ -4,6 +4,8 @@ set -euo pipefail
 rs="${GRYT_CLIENT_RS:?set GRYT_CLIENT_RS to a client-rs checkout}"
 mod="$(cd "$(dirname "$0")/../modules/rust-core" && pwd)"
 want="${1:-all}"
+# The app's own @gryt/voice sources: iOS links the pod and the core into one binary, so two engine versions would clash.
+export GRYT_VOICE_SRC="${GRYT_VOICE_SRC:-$(cd "$mod/../.." && pwd)/node_modules/@gryt/voice}"
 
 if [[ "$want" != android ]]; then
   sh "$rs/apple/build-xcframework.sh"

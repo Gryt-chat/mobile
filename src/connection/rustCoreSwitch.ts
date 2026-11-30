@@ -8,7 +8,7 @@ const KEY = "gryt:rustCore";
 
 export const rustCoreOffered = rustCoreAvailable && (__DEV__ || nativeAudio);
 
-let on = false;
+let on = nativeAudio;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -23,8 +23,8 @@ function subscribe(listener: () => void): () => void {
 if (rustCoreOffered) {
   void AsyncStorage.getItem(KEY)
     .then((stored) => {
-      if (stored === "1" && !on) {
-        on = true;
+      if ((stored === "1" || stored === "0") && (stored === "1") !== on) {
+        on = stored === "1";
         emit();
       }
     })
@@ -34,7 +34,7 @@ if (rustCoreOffered) {
 export function setRustCore(next: boolean): void {
   on = next;
   emit();
-  void (next ? AsyncStorage.setItem(KEY, "1") : AsyncStorage.removeItem(KEY)).catch(() => {});
+  void AsyncStorage.setItem(KEY, next ? "1" : "0").catch(() => {});
 }
 
 export function useRustCoreOn(): boolean {

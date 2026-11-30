@@ -43,6 +43,7 @@ import { CallHeader } from "./CallHeader";
 import { useAllConversations } from "../connection/AllConversationsProvider";
 import { useUnread } from "../connection/unread";
 import { useInACall } from "./useInACall";
+import { useCoreVoice } from "./useCoreVoice";
 import { ChannelScreen } from "../shell/ChannelScreen";
 import { useSideStrip, useTwoPane } from "../shell/twoPane";
 import { useFold } from "../shell/useFold";
@@ -85,7 +86,8 @@ export function VoiceSheet() {
     toggleVoice,
     setVoice,
   } = useShell();
-  const sfu = useSFU();
+  const jsSfu = useSFU();
+  const sfu = useCoreVoice(useServerConnection().coreVoice ?? null, voice, usePushToTalk()) ?? jsSfu;
   // A call is hung up; a voice channel is only left (GRYT-1785).
   const inACall = useInACall();
 

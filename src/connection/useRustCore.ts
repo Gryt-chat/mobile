@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openRustSession, type RustChannel, type RustEvent, type RustSession } from "../../modules/rust-core";
 import { getLocalIdentity } from "../identity/localIdentity";
 import { base64Url } from "../identity/encoding";
-import { readyState, routeSocket, toMessage, type RustLink } from "./rustCore";
+import { readyState, routeSocket, toMessage, type CoreVoiceLink, type RustLink } from "./rustCore";
 import type { Connection } from "./useConnection";
 
 type Listener = Parameters<NonNullable<Connection["socket"]>["on"]>[1];
@@ -12,6 +12,7 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
   const [channels, setChannels] = useState<RustChannel[] | null>(null);
   const [session, setSession] = useState<RustSession | null>(null);
   const listeners = useRef(new Map<string, Set<Listener>>());
+  const voiceListeners = useRef(new Set<(event: RustEvent) => void>());
   const owned = useRef(new Set<string>());
   const joined = useRef<string | null>(null);
   const me = useRef<string | null>(null);
@@ -29,6 +30,7 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
       for (const cb of listeners.current.get(event) ?? []) cb(payload);
     };
     const onEvent = (event: RustEvent) => {
+      for (const cb of voiceListeners.current) cb(event);
       if (event.type === "ready") {
         me.current = event.me;
       } else if (event.type === "channels") {
@@ -90,8 +92,21 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
     };
   }, [session, listed]);
 
+  const coreVoice = useMemo<CoreVoiceLink | undefined>(
+    () =>
+      session
+        ? {
+            send: (command) => void session.send(command),
+            listen: (cb) => {
+              voiceListeners.current.add(cb);
+              return () => void voiceListeners.current.delete(cb);
+            },
+          }
+        : undefined,
+    [session],
+  );
   const socket = useMemo(() => (js.socket && link ? routeSocket(js.socket, link) : js.socket), [js.socket, link]);
   const state = useMemo(() => (channels && link ? readyState(channels, js.state) : js.state), [channels, link, js.state]);
 
-  return useMemo(() => (link ? { ...js, socket, state } : js), [js, link, socket, state]);
+  return useMemo(() => (link ? { ...js, socket, state, coreVoice } : js), [js, link, socket, state, coreVoice]);
 }

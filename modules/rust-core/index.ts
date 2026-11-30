@@ -30,12 +30,33 @@ export type RustEvent =
   | ({ type: "message" } & RustMessage)
   | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }
   | { type: "refused" | "identity_refused" | "error"; message: string }
-  | { type: "connecting" | "dropped" | "members" | "dms" | "pong" };
+  | { type: "connecting" | "dropped" | "members" | "dms" | "pong" }
+  | RustVoiceEvent;
+
+export type RustVoiceEvent =
+  | { type: "voice_granted"; room_id: string }
+  | { type: "voice_started"; ok: boolean }
+  | { type: "voice_failed"; message: string }
+  | { type: "voice_dropped"; reason: string; message: string | null }
+  | { type: "voice_left" }
+  | {
+      type: "voice_report";
+      mic_db: number;
+      mic_speaking: boolean;
+      levels: Record<string, number>;
+      buffered: Record<string, number>;
+      rtt: Record<string, number>;
+      speaking: string[];
+    };
 
 export type RustCommand =
   | { type: "connect"; host: string; secure: boolean; nickname: string; secret: string }
   | { type: "join"; conversation_id: string }
-  | { type: "send"; conversation_id: string; text: string };
+  | { type: "send"; conversation_id: string; text: string }
+  | { type: "voice_join"; channel_id: string }
+  | { type: "voice_leave" }
+  | { type: "voice_mute"; muted: boolean; deafened: boolean; talking: boolean }
+  | { type: "voice_gains"; gains: Record<string, number> };
 
 export interface RustSession {
   send(command: RustCommand): boolean;
