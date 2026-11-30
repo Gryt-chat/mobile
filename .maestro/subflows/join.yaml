@@ -23,6 +23,12 @@ tags:
 - tapOn: "Add Maestro test"
 - tapOn: "Not now"
 - tapOn: "Skip"
+# The server tour can follow the first one, over the channel list.
+- runFlow:
+    when:
+      visible: "1/4"
+    commands:
+      - tapOn: "Skip"
 - extendedWaitUntil:
     visible: "General"
     timeout: 20000

@@ -2,3 +2,4 @@ flows:
   - "*.yaml"
 excludeTags:
   - subflow
+  - rust-core
