@@ -47,3 +47,8 @@ yarn-error.*
 # so it does not cover modules/*/android/build — which is how 115 .class files
 # very nearly got committed with the Android audio route.
 modules/*/android/build/
+
+# The Rust core, built from client-rs by scripts/rust-core.sh.
+modules/rust-core/ios/GrytFFI.xcframework/
+modules/rust-core/android/libs/
+modules/rust-core/android/src/main/jniLibs/

@@ -1,0 +1,72 @@
+import { requireOptionalNativeModule, type EventSubscription } from "expo-modules-core";
+
+interface RustCoreModule {
+  isAvailable(): boolean;
+  open(id: string): boolean;
+  send(id: string, json: string): boolean;
+  close(id: string): void;
+  addListener(event: "onEvent", listener: (payload: { id: string; json: string }) => void): EventSubscription;
+}
+
+export interface RustChannel {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface RustMessage {
+  conversation_id: string;
+  message_id: string;
+  sender_id?: string | null;
+  nickname?: string | null;
+  text: string;
+  thread_id?: string | null;
+  created_at?: string | number | null;
+}
+
+export type RustEvent =
+  | { type: "ready"; server: string; me: string | null }
+  | { type: "channels"; channels: RustChannel[] }
+  | ({ type: "message" } & RustMessage)
+  | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }
+  | { type: "refused" | "identity_refused" | "error"; message: string }
+  | { type: "connecting" | "dropped" | "members" | "dms" | "pong" };
+
+export type RustCommand =
+  | { type: "connect"; host: string; secure: boolean; nickname: string; secret: string }
+  | { type: "join"; conversation_id: string }
+  | { type: "send"; conversation_id: string; text: string };
+
+export interface RustSession {
+  send(command: RustCommand): boolean;
+  close(): void;
+}
+
+const native = requireOptionalNativeModule<RustCoreModule>("RustCore");
+
+export const rustCoreAvailable = native?.isAvailable() ?? false;
+
+export function openRustSession(onEvent: (event: RustEvent) => void): RustSession | null {
+  if (!native || !rustCoreAvailable) return null;
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const subscription = native.addListener("onEvent", (payload) => {
+    if (payload.id === id) onEvent(JSON.parse(payload.json) as RustEvent);
+  });
+  let opened = false;
+  try {
+    opened = native.open(id);
+  } catch (error) {
+    console.warn("[rust-core] open failed", error);
+  }
+  if (!opened) {
+    subscription.remove();
+    return null;
+  }
+  return {
+    send: (command) => native.send(id, JSON.stringify(command)),
+    close: () => {
+      subscription.remove();
+      native.close(id);
+    },
+  };
+}
