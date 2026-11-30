@@ -10,7 +10,7 @@ class RustCoreModule : Module() {
     Events("onEvent")
 
     Function("isAvailable") { false }
-    Function("open") { _: String -> false }
+    Function("open") { _: String, _: String? -> false }
     Function("send") { _: String, _: String -> false }
     Function("close") { _: String -> }
   }

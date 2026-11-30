@@ -1,5 +1,6 @@
 package chat.gryt.rustcore
 
+import chat.gryt.core.DeviceStorage
 import chat.gryt.core.GrytSession
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -9,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.File
 import org.json.JSONObject
 
 class RustCoreModule : Module() {
@@ -22,10 +24,12 @@ class RustCoreModule : Module() {
 
     Function("isAvailable") { true }
 
-    Function("open") { id: String ->
+    Function("open") { id: String, seedHex: String? ->
       synchronized(sessions) {
         if (id in sessions) return@Function false
-        val session = GrytSession()
+        val seed = seedHex?.let { hex -> hex.chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray().takeIf { it.size == 32 && hex.length == 64 } ?: return@Function false }
+        val files = appContext.reactContext?.filesDir ?: return@Function false
+        val session = GrytSession(storage = seed?.let { DeviceStorage(File(files, "rust-core"), it) })
         val job = scope.launch {
           session.events.collect { sendEvent("onEvent", mapOf("id" to id, "json" to it.toString())) }
         }

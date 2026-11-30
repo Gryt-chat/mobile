@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { openRustSession, type RustChannel, type RustEvent, type RustSession } from "../../modules/rust-core";
 import { getLocalIdentity } from "../identity/localIdentity";
-import { base64Url } from "../identity/encoding";
+import { base64Url, toHex } from "../identity/encoding";
+import { importedKeyFor } from "../identity/importedKeys";
+import { derivationScopeFor } from "../identity/linkedScopes";
+import { getOrCreateSeed } from "../identity/seed";
+import { publishRustDms } from "../mls/rustMls";
 import { readyState, routeSocket, toMessage, type RustLink } from "./rustCore";
 import type { Connection } from "./useConnection";
 
@@ -18,6 +22,9 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
   const outgoing = useRef<{ conversationId: string; text: string; nonce: string }[]>([]);
   const nicknameRef = useRef(nickname);
   nicknameRef.current = nickname;
+  const jsMe = js.me?.serverUserId ?? null;
+  const jsMeRef = useRef(jsMe);
+  jsMeRef.current = jsMe;
   const [provedHost, setProvedHost] = useState<string | null>(null);
   if (host && js.online && provedHost !== host) setProvedHost(host);
   const proved = !!host && provedHost === host;
@@ -28,9 +35,33 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
     const fire = (event: string, payload: object) => {
       for (const cb of listeners.current.get(event) ?? []) cb(payload);
     };
+    const dmListeners = new Set<(event: RustEvent) => void>();
+    let dmsOpen = false;
     const onEvent = (event: RustEvent) => {
-      if (event.type === "ready") {
+      if (event.type.startsWith("dm_") || event.type.startsWith("mls_")) {
+        if (event.type === "mls_ready" && opened && !dmsOpen && me.current && me.current === jsMeRef.current) {
+          dmsOpen = true;
+          const session = opened;
+          publishRustDms(host, {
+            send: (command) => session.send(command),
+            listen: (listener) => {
+              dmListeners.add(listener);
+              return () => dmListeners.delete(listener);
+            },
+          });
+        }
+        if (event.type === "mls_error") console.warn("[rust-core]", event.message);
+        for (const listener of dmListeners) listener(event);
+      } else if (event.type === "ready") {
         me.current = event.me;
+        if (jsMeRef.current && event.me !== jsMeRef.current) {
+          console.warn("[rust-core] joined as somebody else here, so the core is closed again");
+          cancelled = true;
+          opened?.close();
+          opened = null;
+          setSession(null);
+          setChannels(null);
+        }
       } else if (event.type === "channels") {
         const list = event.channels;
         owned.current = new Set(list.filter((c) => c.kind === "text").map((c) => c.id));
@@ -49,16 +80,23 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
         console.warn("[rust-core]", event);
       }
     };
-    const opened = openRustSession(onEvent);
-    if (!opened) return;
-    void getLocalIdentity(host).then((identity) => {
+    let opened: RustSession | null = null;
+    void (async () => {
+      const scope = await derivationScopeFor(host);
+      const fromSeed = !(await importedKeyFor(scope));
+      const seedHex = fromSeed ? toHex(await getOrCreateSeed()) : null;
+      const secret = fromSeed ? undefined : base64Url((await getLocalIdentity(host)).privateKey);
       if (cancelled) return;
-      opened.send({ type: "connect", host, secure, nickname: nicknameRef.current, secret: base64Url(identity.privateKey) });
+      opened = openRustSession(onEvent, seedHex);
+      if (!opened) return;
+      opened.send({ type: "connect", host, secure, nickname: nicknameRef.current, ...(secret ? { secret } : { scope }) });
       setSession(opened);
-    });
+    })().catch((e) => console.warn("[rust-core] Couldn't open:", e));
     return () => {
       cancelled = true;
-      opened.close();
+      if (dmsOpen) publishRustDms(host, null);
+      dmListeners.clear();
+      opened?.close();
       owned.current = new Set();
       joined.current = null;
       outgoing.current = [];

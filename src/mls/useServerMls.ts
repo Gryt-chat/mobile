@@ -40,6 +40,7 @@ import { retireOldDevices } from "./retireDevices";
 import { seenOnMlsFor } from "./seenOnMls";
 import { createMlsSession, type MlsSession, type SessionSocket } from "./session";
 import { publishPersonKey } from "./publishPersonKey";
+import { createRustMls, useRustDms } from "./rustMls";
 
 /** How long to wait for the member list before starting anyway. */
 const MEMBERS_WAIT_MS = 5000;
@@ -148,9 +149,30 @@ export function useServerMls({
   // Goes up when the server removes this phone, so the session gives way to the removed source.
   const [removals, setRemovals] = useState(0);
   useEffect(() => onRemovedCleared(() => setRemovals((n) => n + 1)), []);
+  const rust = useRustDms(host);
+  const onDeliveredRef = useRef(onDelivered);
+  onDeliveredRef.current = onDelivered;
 
   useEffect(() => {
-    if (!socket || !ready || !serverUserId) return;
+    if (!rust || !serverUserId) return;
+    const made = createRustMls({
+      send: rust.send,
+      storeScope: identityScopeFor(host),
+      me: serverUserId,
+      messages: openLocalArchive().then((archive) => archive.messages),
+      onDelivered: (message) => onDeliveredRef.current?.(message),
+    });
+    const off = rust.listen(made.handle);
+    publishMlsSource(host, made);
+    return () => {
+      off();
+      made.dispose();
+      publishMlsSource(host, null);
+    };
+  }, [host, rust, serverUserId]);
+
+  useEffect(() => {
+    if (rust || !socket || !ready || !serverUserId) return;
     let live = true;
     let made: MlsSession | null = null;
     let stopWaiting = () => {};
@@ -226,7 +248,7 @@ export function useServerMls({
     };
     // A stable ref-backed callback; naming it here would recreate the session on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host, socket, ready, serverUserId, capability, getAccessToken, archiveEpoch, removals]);
+  }, [host, rust, socket, ready, serverUserId, capability, getAccessToken, archiveEpoch, removals]);
 
   // Every connect, so a phone waiting for your key asks again after a reconnect.
   useEffect(() => (socket && online ? approveAsksOn(socket, host, getAccessToken) : undefined), [socket, online, host, getAccessToken]);
