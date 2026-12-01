@@ -54,7 +54,47 @@ export type RustEvent =
   | { type: "refused" | "identity_refused" | "error"; message: string }
   | { type: "dropped"; error: string; misses: number; gave_up: boolean }
   | { type: "connecting" | "members" | "dms" | "pong" }
-  | RustVoiceEvent;
+  | RustVoiceEvent
+  | RustPairingEvent;
+
+type RustPairingEmoji = { emoji: string; name: string }[];
+type RustPairingDevice = { name: string; app: string; platform: string };
+
+export type RustPairingEvent =
+  | {
+      type: "link";
+      phase: "opening" | "showing" | "comparing" | "signing_in" | "joining" | "linked" | "done" | "ended";
+      qr?: string;
+      code?: string;
+      expires_at?: string;
+      renewed?: "expired" | "timed_out" | null;
+      emoji?: RustPairingEmoji;
+      deadline?: number;
+      username?: string;
+      from?: string;
+      servers?: { host: string; name: string; scope: string; nickname: string | null; scheme: string | null }[];
+      reason?: string;
+    }
+  | {
+      type: "link_commit";
+      envelope: string;
+      tokens: { id_token: string; access_token: string; refresh_token: string | null; expires_in: number | null } | null;
+    }
+  | {
+      type: "approve";
+      phase: "claiming" | "waiting" | "confirming" | "signing_in" | "browser" | "waiting_ready" | "adding" | "sending" | "done" | "ended";
+      device?: RustPairingDevice;
+      location?: string | null;
+      your_location?: string | null;
+      emoji?: RustPairingEmoji;
+      deadline?: number;
+      url?: string;
+      host?: string;
+      device_id?: string;
+      done?: number;
+      total?: number;
+      reason?: string;
+    };
 
 export type RustVoiceEvent =
   | { type: "voice_granted"; room_id: string }
@@ -84,7 +124,13 @@ export type RustCommand =
   | { type: "voice_join"; channel_id: string }
   | { type: "voice_leave" }
   | { type: "voice_mute"; muted: boolean; deafened: boolean; talking: boolean }
-  | { type: "voice_gains"; gains: Record<string, number> };
+  | { type: "voice_gains"; gains: Record<string, number> }
+  | { type: "link_start"; relay: string; qr_relay: boolean; name: string; app: string; platform: string }
+  | { type: "link_committed"; ok: boolean; message?: string }
+  | { type: "link_ready"; devices: { host: string; device_id: string }[] }
+  | { type: "link_stop" | "approve_stop"; reason: "cancelled" | "mismatch" }
+  | ({ type: "approve_start"; relay: string } & ({ qr: string } | { code: string }))
+  | { type: "approve"; envelope: string; access_token?: string };
 
 export interface RustSession {
   send(command: RustCommand): boolean;

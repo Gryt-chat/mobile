@@ -11,6 +11,7 @@ const NO_PROBLEMS: ConversationProblems = { undecryptable: 0, lost: null };
 type Sendable = Extract<MlsDmContent, { type: "message" | "edit" | "delete" | "reaction" }>;
 
 export interface RustDms {
+  deviceId: string;
   send: (command: RustCommand) => boolean;
   listen: (listener: (event: RustEvent) => void) => () => void;
 }
@@ -24,6 +25,22 @@ export function publishRustDms(host: string, dms: RustDms | null): void {
   else next.delete(host);
   published = next;
   for (const watcher of watchers) watcher();
+}
+
+/** This phone's core MLS device on `host`, once the core there is ready, or null if `signal` aborts first. */
+export function rustDeviceOn(host: string, signal: AbortSignal): Promise<string | null> {
+  return new Promise((resolve) => {
+    const check = () => {
+      const id = published.get(host)?.deviceId ?? null;
+      if (!id && !signal.aborted) return;
+      watchers.delete(check);
+      signal.removeEventListener("abort", check);
+      resolve(id);
+    };
+    watchers.add(check);
+    signal.addEventListener("abort", check, { once: true });
+    check();
+  });
 }
 
 export function useRustDms(host: string): RustDms | null {

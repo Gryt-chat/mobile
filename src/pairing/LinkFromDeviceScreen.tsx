@@ -12,6 +12,10 @@ import type { HistoryProgress } from "@gryt/core";
 import { useGrytAccount } from "../account/AccountProvider";
 import { openLocalArchive } from "../archive/localArchive";
 import { DEFAULT_IDENTITY_URL, normalizeAuthUrl } from "../account/authServer";
+import { openRustSession } from "../../modules/rust-core";
+import { rustCoreOnNow } from "../connection/rustCoreSwitch";
+import { rustDeviceOn } from "../mls/rustMls";
+import { normalizeHost } from "../servers/address";
 import { useServers } from "../servers/store";
 import { commitLink } from "./commit";
 import { PHONE_DEVICE_INFO } from "./deviceInfo";
@@ -32,6 +36,7 @@ import { createPairingOidc } from "./oidc";
 import { LinkSteps } from "./LinkSteps";
 import { newDeviceSteps } from "./linkStepsModel";
 import { QrCode } from "./QrCode";
+import { createRustNewDevice } from "./rustPairing";
 import { pairingFetch, phoneRelay } from "./relay";
 import { useHoldPushAsk } from "../notify/pushAskHold";
 import { returnToTabs } from "../shell/returnToTabs";
@@ -97,21 +102,26 @@ function useLink() {
   const make = (): PhoneNewDevice => {
     const { origin, relay } = phoneRelay();
     const own = normalizeAuthUrl(origin) !== DEFAULT_IDENTITY_URL;
+    const commit: Parameters<typeof createPhoneNewDevice>[0]["commit"] = (envelope, tokens) =>
+      commitLink(
+        envelope,
+        tokens,
+        phoneLinkStores({
+          adoptTokens: (t) => react.current.adoptTokens(t),
+          join: (host, info) => react.current.join(host, info),
+          recordNickname: (host, nickname) => react.current.recordNickname(host, nickname),
+        }),
+      );
+    if (rustCoreOnNow()) {
+      const deviceOn = (host: string, signal: AbortSignal) => rustDeviceOn(normalizeHost(host), signal);
+      return createRustNewDevice({ relayOrigin: origin, ownRelay: own, device: PHONE_DEVICE_INFO, commit, deviceOn, open: openRustSession });
+    }
     return createPhoneNewDevice({
       relay,
       relayOrigin: own ? origin : undefined,
       device: PHONE_DEVICE_INFO,
       oidc: createPairingOidc(pairingFetch),
-      commit: (envelope, tokens) =>
-        commitLink(
-          envelope,
-          tokens,
-          phoneLinkStores({
-            adoptTokens: (t) => react.current.adoptTokens(t),
-            join: (host, info) => react.current.join(host, info),
-            recordNickname: (host, nickname) => react.current.recordNickname(host, nickname),
-          }),
-        ),
+      commit,
       deviceOn: mlsDeviceOn,
       // A failure here ends the link as history_failed; the keys and servers are already kept.
       history: historySinkInto(async (messages) => (await openLocalArchive()).messages.put(messages)),

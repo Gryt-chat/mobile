@@ -37,6 +37,10 @@ export function setRustCore(next: boolean): void {
   void AsyncStorage.setItem(KEY, next ? "1" : "0").catch(() => {});
 }
 
+export function rustCoreOnNow(): boolean {
+  return rustCoreOffered && on;
+}
+
 export function useRustCoreOn(): boolean {
   return useSyncExternalStore(subscribe, () => rustCoreOffered && on);
 }
