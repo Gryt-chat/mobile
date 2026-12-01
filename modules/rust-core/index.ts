@@ -90,6 +90,7 @@ export type RustPairingEvent =
       deadline?: number;
       url?: string;
       host?: string;
+      device_id?: string;
       done?: number;
       total?: number;
       reason?: string;

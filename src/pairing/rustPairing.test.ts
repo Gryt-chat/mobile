@@ -195,11 +195,13 @@ describe("createRustApprover", () => {
     token: string | null = "tok",
   ) {
     const core = fakeCore();
+    const linked: string[] = [];
     const a = createRustApprover({
       relayOrigin: "https://id.example",
       confirmOwner: async () => check,
       collectEnvelope: async () => envelope,
       refreshAccessToken: async () => token,
+      markLinked: async (host, deviceId) => void linked.push(`${host} ${deviceId}`),
       open: core.open,
     });
     a.claim({ code: "ABCD-EFGH" });
@@ -212,11 +214,11 @@ describe("createRustApprover", () => {
       emoji: EMOJI,
       deadline: 5,
     });
-    return { core, a };
+    return { core, a, linked };
   }
 
   it("claims, approves with the envelope after the owner check, and follows the core to done", async () => {
-    const { core, a } = approver("ok");
+    const { core, a, linked } = approver("ok");
     expect(core.sent[0]).toEqual({
       type: "approve_start",
       relay: "https://id.example",
@@ -245,14 +247,17 @@ describe("createRustApprover", () => {
       done: 0,
       total: 0,
     });
+    core.emit({ type: "approve", phase: "adding", device: DEVICE, host: "chat.example", device_id: "new-1", done: 0, total: 0 });
     core.emit({
       type: "approve",
       phase: "adding",
       device: DEVICE,
       host: "chat.example",
+      device_id: "new-1",
       done: 2,
       total: 3,
     });
+    expect(linked, "marked once, before it's added").toEqual(["chat.example new-1"]);
     expect(a.state.pairing).toEqual({
       phase: "adding",
       device: DEVICE,

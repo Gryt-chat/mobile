@@ -278,6 +278,8 @@ export interface RustApproverOptions {
   confirmOwner: (deviceName: string) => Promise<OwnerCheck>;
   collectEnvelope: () => Promise<PairingEnvelope>;
   refreshAccessToken: () => Promise<string | null>;
+  /** The new device, as linked here, so adding it raises no "new device" notice on this phone. */
+  markLinked: (host: string, deviceId: string) => Promise<void>;
   open: Open;
 }
 
@@ -307,8 +309,14 @@ export function createRustApprover(
     stop("cancelled");
   };
 
+  const marked = new Set<string>();
   const onEvent = (event: RustEvent) => {
     if (event.type !== "approve") return;
+    const key = event.host && event.device_id ? `${event.host}\n${event.device_id}` : null;
+    if (event.phase === "adding" && key && !marked.has(key)) {
+      marked.add(key);
+      void options.markLinked(event.host!, event.device_id!).catch(() => {});
+    }
     const pairing = approveState(event, state.pairing);
     const approved = !["claiming", "waiting", "confirming", "ended"].includes(
       pairing.phase,

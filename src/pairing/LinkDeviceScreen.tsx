@@ -118,7 +118,14 @@ function useApprover() {
     const { origin, relay } = phoneRelay();
     const envelope = () => collectEnvelope(latest.current.servers, latest.current.profile);
     const approver = rustCoreOnNow()
-      ? createRustApprover({ relayOrigin: origin, confirmOwner, collectEnvelope: envelope, refreshAccessToken, open: openRustSession })
+      ? createRustApprover({
+          relayOrigin: origin,
+          confirmOwner,
+          collectEnvelope: envelope,
+          refreshAccessToken,
+          markLinked: (host, deviceId) => markLinkedHere(identityScopeFor(host), [deviceId]),
+          open: openRustSession,
+        })
       : createPhoneApprover({
           relay,
           relayOrigin: origin,
