@@ -87,7 +87,8 @@ export function VoiceSheet() {
     setVoice,
   } = useShell();
   const jsSfu = useSFU();
-  const sfu = useCoreVoice(useServerConnection().coreVoice ?? null, voice, usePushToTalk()) ?? jsSfu;
+  const coreVoice = useServerConnection().coreVoice ?? null;
+  const sfu = useCoreVoice(coreVoice, voice, usePushToTalk()) ?? jsSfu;
   // A call is hung up; a voice channel is only left (GRYT-1785).
   const inACall = useInACall();
 
@@ -714,8 +715,8 @@ export function VoiceSheet() {
           camera={voice.camera}
           screen={voice.screen}
           screenWaiting={screenShare.waiting}
-          cameraAllowed={mayInRoom("share_video")}
-          screenAllowed={mayInRoom("share_screen")}
+          cameraAllowed={!coreVoice && mayInRoom("share_video")}
+          screenAllowed={!coreVoice && mayInRoom("share_screen")}
           cameraPreset={cameraPreset}
           onCameraPreset={setCameraPreset}
           onSwitchCamera={() => setFacing((f) => (f === "user" ? "environment" : "user"))}

@@ -17,6 +17,8 @@ export function callAfter(was: CoreCallState, event: RustEvent): CoreCallState {
       return event.ok ? { call: "connected", error: null } : { call: "failed", error: "The voice engine didn't start." };
     case "voice_failed":
       return { call: "failed", error: event.message };
+    case "voice_reconnecting":
+      return was.call === "idle" ? was : { call: "connecting", error: null };
     case "voice_dropped":
       return { call: "idle", error: event.message };
     case "voice_left":
@@ -25,7 +27,8 @@ export function callAfter(was: CoreCallState, event: RustEvent): CoreCallState {
     case "error":
       return was.call === "asking" ? { call: "failed", error: event.message } : was;
     case "dropped":
-      return was.call === "idle" ? was : { call: "failed", error: "Lost the connection to the server." };
+      if (was.call === "idle") return was;
+      return event.gave_up ? { call: "failed", error: "Lost the connection to the server." } : { call: "connecting", error: null };
     default:
       return was;
   }
