@@ -59,6 +59,7 @@ export type RustVoiceEvent =
   | { type: "voice_started"; ok: boolean }
   | { type: "voice_failed"; message: string }
   | { type: "voice_reconnecting"; message: string | null }
+  | { type: "voice_resumed" }
   | { type: "voice_dropped"; reason: string; message: string | null }
   | { type: "voice_left" }
   | {

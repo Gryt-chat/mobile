@@ -34,6 +34,15 @@ describe("a call on the core", () => {
     expect(again).toEqual({ call: "connecting", error: null });
     expect(callAfter(again, { type: "voice_started", ok: true })).toEqual(connected);
     expect(callAfter(IDLE_CALL, { type: "voice_reconnecting", message: null })).toBe(IDLE_CALL);
+    expect(callAfter(callAfter(connected, dropped), { type: "voice_resumed" }), "the SFU link outlived the server's").toEqual(connected);
+    const failed: CoreCallState = { call: "failed", error: "no" };
+    expect(callAfter(failed, dropped)).toBe(failed);
+    expect(callAfter(asking, dropped)).toBe(asking);
+  });
+
+  it("fails when the seat is refused while the core asks for it again", () => {
+    const refused = { type: "refused", message: "You do not have permission to join this voice channel." } as const;
+    expect(callAfter({ call: "connecting", error: null }, refused)).toEqual({ call: "failed", error: refused.message });
   });
 
   it("ends without an error on leaving, and with the server's reason when it drops you", () => {
