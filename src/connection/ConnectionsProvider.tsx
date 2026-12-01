@@ -50,7 +50,7 @@ import { usePushAskHeld } from "../notify/pushAskHold";
 import { usePushRegistration } from "../notify/usePushRegistration";
 import { markUnread, setServerUnread } from "./unread";
 import { markThreadUnread, unreadTarget } from "../threads/threadUnread";
-import type { MlsDmContent, MlsLogEntry } from "@gryt/core";
+import type { MlsDmContent } from "@gryt/core";
 
 /**
  * A socket to every server you have joined, one of which you are looking at. Every server
@@ -363,6 +363,8 @@ function ServerConnection({
   }, [connection.socket, connection.online]);
 
   deliverRef.current = (message) => {
+    // Counted once decrypted, so a reaction, an edit or a delete never adds one. Null is unreadable.
+    if (message.content) markUnread(server.host, message.conversationId);
     const toastMessage = mlsDmToast(
       { conversationId: message.conversationId, senderId: message.senderId, content: message.content },
       {
@@ -450,17 +452,9 @@ function ServerConnection({
       }
       else if (target) markThreadUnread(server.host, message.conversation_id, target.thread);
     };
-    /* An MLS message leaves only a system placeholder in `chat:new`. The log entry is what counts (GRYT-1517). */
-    const countedMls = (entry: MlsLogEntry) => {
-      if (entry?.kind !== "application" || mine(entry.senderServerUserId)) return;
-      markUnread(server.host, entry.conversationId);
-    };
-
     socket.on("chat:new", counted);
-    socket.on("mls:message", countedMls);
     return () => {
       socket.off("chat:new", counted);
-      socket.off("mls:message", countedMls);
     };
   }, [connection.socket, connection.me, channels, server.host]);
 

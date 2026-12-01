@@ -38,6 +38,7 @@ describe("createRustMls", () => {
     const h = harness();
     h.mls.handle(incoming("dm_message", "u-bo", { type: "message", id: "m1", text: "hei" }));
     h.mls.handle(incoming("dm_change", "u-bo", { type: "edit", id: "m1", text: "hei igjen" }));
+    h.mls.handle(incoming("dm_change", "u-bo", { type: "reaction", id: "m1", emoji: "👍", action: "add" }));
     h.mls.handle(incoming("dm_message", "u-me", { type: "message", id: "m2", text: "from my laptop" }));
     await h.settle();
     expect(h.row("m1")).toMatchObject({ text: "hei igjen", senderId: "u-bo", senderDeviceId: "d1", editedAt: 1000 });
