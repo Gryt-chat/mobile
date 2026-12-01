@@ -9,6 +9,8 @@ export interface CallSample {
   inPackets: number | null;
   inLevel: number | null;
   inConcealed: number | null;
+  /** The same per sender, where the engine gives it, so someone leaving doesn't count backwards. */
+  inConcealedBy?: ReadonlyMap<string, number>;
   rttMs: number | null;
 }
 
@@ -45,18 +47,48 @@ export function readCallSample(report: Iterable<[string, unknown]> | Map<string,
   return sample;
 }
 
+const amplitude = (db: number) => Math.pow(10, db / 20);
+const largest = (m: ReadonlyMap<string, number>) => (m.size ? Math.max(...m.values()) : null);
+
+/** The Rust core's engine has no packet counts; levels come in dB and are turned into getStats' 0 to 1. */
+export function readTransportSample(
+  levels: { users: ReadonlyMap<string, number>; mic: number } | null,
+  latency: { rttByUser: ReadonlyMap<string, number>; concealedByUser: ReadonlyMap<string, number> } | null,
+): CallSample {
+  const loudest = levels && largest(levels.users);
+  const concealed = latency ? [...latency.concealedByUser.values()].reduce<number | null>((a, b) => (a ?? 0) + b, null) : null;
+  const rtt = latency && largest(latency.rttByUser);
+  return {
+    outPackets: null,
+    outLevel: levels ? amplitude(levels.mic) : null,
+    inPackets: null,
+    inLevel: loudest === null || loudest === undefined ? null : amplitude(loudest),
+    inConcealed: concealed,
+    ...(latency ? { inConcealedBy: latency.concealedByUser } : {}),
+    rttMs: rtt === null || rtt === undefined ? null : Math.round(rtt),
+  };
+}
+
 const delta = (now: number | null, before: number | null | undefined) => {
   if (now === null) return "?";
-  return before === null || before === undefined ? String(now) : `+${now - before}`;
+  // A summed counter drops when someone leaves; that isn't a negative count.
+  return before === null || before === undefined ? String(now) : `+${Math.max(0, now - before)}`;
 };
 const level = (v: number | null) => (v === null ? "?" : v.toFixed(2));
+
+function hidden(now: CallSample, before: CallSample | null): string {
+  const by = now.inConcealedBy;
+  const was = before?.inConcealedBy;
+  if (!by || !was) return delta(now.inConcealed, before?.inConcealed);
+  return `+${[...by].reduce((sum, [who, n]) => sum + Math.max(0, n - (was.get(who) ?? 0)), 0)}`;
+}
 
 /** One line: what went out and came in since the last one, and what the audio session says. */
 export function formatSample(secs: number, now: CallSample, before: CallSample | null, session: SessionNote | null): string {
   const parts = [
     `+${secs}s`,
     `out ${delta(now.outPackets, before?.outPackets)}pk mic ${level(now.outLevel)}`,
-    `in ${delta(now.inPackets, before?.inPackets)}pk lvl ${level(now.inLevel)} hid ${delta(now.inConcealed, before?.inConcealed)}`,
+    `in ${delta(now.inPackets, before?.inPackets)}pk lvl ${level(now.inLevel)} hid ${hidden(now, before)}`,
     `rtt ${now.rttMs ?? "?"}ms`,
   ];
   if (session) {
@@ -80,7 +112,7 @@ export function callTimeline(): string[] {
  * what happened in the call it was sent from or the one just before.
  */
 export function startCallRecorder(
-  getStats: () => Promise<Iterable<[string, unknown]> | Map<string, unknown> | null>,
+  sample: () => Promise<CallSample | null>,
   session: () => SessionNote | null,
   platform: string,
 ): () => void {
@@ -91,10 +123,9 @@ export function startCallRecorder(
   const timer = setInterval(() => {
     if (busy) return;
     busy = true;
-    void getStats()
-      .then((report) => {
-        if (!report) return;
-        const now = readCallSample(report);
+    void sample()
+      .then((now) => {
+        if (!now) return;
         lines.push(formatSample(Math.round((Date.now() - started) / 1000), now, before, session()));
         if (lines.length > MAX_LINES) lines = [lines[0], ...lines.slice(-(MAX_LINES - 1))];
         before = now;

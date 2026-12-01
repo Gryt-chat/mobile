@@ -36,8 +36,9 @@ describe("a call on the core", () => {
   });
 
   it("reads levels, buffers and round trips by user from a report", () => {
-    const heard = heardFrom({ type: "voice_report", mic_db: -30, mic_speaking: true, levels: { kari: -20 }, buffered: { kari: 22 }, rtt: { kari: 18 }, speaking: ["kari"] });
+    const heard = heardFrom({ type: "voice_report", mic_db: -30, mic_speaking: true, levels: { kari: -20 }, buffered: { kari: 22 }, rtt: { kari: 18 }, concealed: { kari: 4 }, speaking: ["kari"] });
     expect(heard.users.get("kari")).toBe(-20);
+    expect(heard.concealedByUser.get("kari")).toBe(4);
     expect(heard.bufferedByUser.get("kari")).toBe(22);
     expect(heard.rttByUser.get("kari")).toBe(18);
     expect([heard.mic, heard.micSpeaking]).toEqual([-30, true]);
