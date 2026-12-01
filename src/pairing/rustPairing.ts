@@ -312,10 +312,10 @@ export function createRustApprover(
   const marked = new Set<string>();
   const onEvent = (event: RustEvent) => {
     if (event.type !== "approve") return;
-    const key = event.host && event.device_id ? `${event.host}\n${event.device_id}` : null;
-    if (event.phase === "adding" && key && !marked.has(key)) {
-      marked.add(key);
-      void options.markLinked(event.host!, event.device_id!).catch(() => {});
+    const { host, device_id: deviceId } = event;
+    if (event.phase === "adding" && host && deviceId && !marked.has(`${host}\n${deviceId}`)) {
+      marked.add(`${host}\n${deviceId}`);
+      void options.markLinked(host, deviceId).catch(() => {});
     }
     const pairing = approveState(event, state.pairing);
     const approved = !["claiming", "waiting", "confirming", "ended"].includes(
