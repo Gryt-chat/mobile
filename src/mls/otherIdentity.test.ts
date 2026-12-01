@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import type { RustCommand } from "../../modules/rust-core";
+
 import { createRustMls } from "./rustMls";
 import { otherIdentitySource } from "./otherIdentity";
 
 describe("the core's DMs on a phone with its own key", () => {
   it("say so on every DM and send nothing new until linked", async () => {
-    const sent: unknown[] = [];
+    const sent: RustCommand[] = [];
     const base = createRustMls({ send: (c) => (sent.push(c), true), storeScope: "s", me: "u-me", messages: new Promise(() => {}) });
     const source = otherIdentitySource(base, false);
     expect(source.problems("dm_1")).toEqual({ undecryptable: 0, lost: "other_identity" });
