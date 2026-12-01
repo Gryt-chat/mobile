@@ -5,9 +5,9 @@ const native = requireOptionalNativeModule<{ read(): Promise<string | null>; wri
   "SyncedSeed",
 );
 
-/** The seed as iCloud Keychain or Block Store holds it, hex. Null when there's none. */
+/** The seed as iCloud Keychain or Block Store holds it, hex. Null when there's none; throws when it couldn't be read. */
 export async function readSyncedSeed(): Promise<string | null> {
-  return (await native?.read().catch(() => null)) ?? null;
+  return (await native?.read()) ?? null;
 }
 
 /** False when it couldn't be kept there, which leaves this device's own copy as the only one. */
