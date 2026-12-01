@@ -718,8 +718,8 @@ export function VoiceSheet() {
           camera={voice.camera}
           screen={voice.screen}
           screenWaiting={screenShare.waiting}
-          cameraAllowed={mayInRoom("share_video")}
-          screenAllowed={mayInRoom("share_screen")}
+          cameraAllowed={!coreVoice && mayInRoom("share_video")}
+          screenAllowed={!coreVoice && mayInRoom("share_screen")}
           cameraPreset={cameraPreset}
           onCameraPreset={setCameraPreset}
           onSwitchCamera={() => setFacing((f) => (f === "user" ? "environment" : "user"))}

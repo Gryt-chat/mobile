@@ -52,13 +52,16 @@ export type RustEvent =
   | ({ type: "message" } & RustMessage)
   | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }
   | { type: "refused" | "identity_refused" | "error"; message: string }
-  | { type: "connecting" | "dropped" | "members" | "dms" | "pong" }
+  | { type: "dropped"; error: string; misses: number; gave_up: boolean }
+  | { type: "connecting" | "members" | "dms" | "pong" }
   | RustVoiceEvent;
 
 export type RustVoiceEvent =
   | { type: "voice_granted"; room_id: string }
   | { type: "voice_started"; ok: boolean }
   | { type: "voice_failed"; message: string }
+  | { type: "voice_reconnecting"; message: string | null }
+  | { type: "voice_resumed" }
   | { type: "voice_dropped"; reason: string; message: string | null }
   | { type: "voice_left" }
   | {
