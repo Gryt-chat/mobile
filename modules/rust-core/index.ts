@@ -35,7 +35,7 @@ export interface RustDmContent {
   action?: "add" | "remove";
 }
 
-type RustDmIncoming = { conversation_id: string; seq: number; sender_id: string; device_id: string; at: number; id: string; content: RustDmContent };
+type RustDmIncoming = { conversation_id: string; seq: number; sender_id: string; device_id: string; at: number; id: string; content: RustDmContent; live?: boolean };
 
 export type RustEvent =
   | { type: "ready"; server: string; me: string | null }

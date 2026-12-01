@@ -23,15 +23,15 @@ function harness() {
     storeScope: "chat.example",
     me: "u-me",
     messages: Promise.resolve(messages),
-    onDelivered: (m) => delivered.push(`${m.senderId}: ${m.content?.text}`),
+    onDelivered: (m) => delivered.push(`${m.senderId}: ${m.content?.text}${m.live ? "" : " (caught up)"}`),
   });
   const row = (id: string) => rows.get(key("chat.example", "dm_1", id));
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   return { mls, sent, delivered, row, settle };
 }
 
-const incoming = (type: "dm_message" | "dm_change", sender: string, content: Record<string, string>): RustEvent =>
-  ({ type, conversation_id: "dm_1", seq: 1, sender_id: sender, device_id: "d1", at: 1000, id: content.id, content: { v: 1, ...content } }) as RustEvent;
+const incoming = (type: "dm_message" | "dm_change", sender: string, content: Record<string, string>, live = true): RustEvent =>
+  ({ type, conversation_id: "dm_1", seq: 1, sender_id: sender, device_id: "d1", at: 1000, id: content.id, content: { v: 1, ...content }, live }) as RustEvent;
 
 describe("createRustMls", () => {
   it("keeps what the core decrypts in the archive and reports only other people's messages", async () => {
@@ -44,6 +44,14 @@ describe("createRustMls", () => {
     expect(h.row("m1")).toMatchObject({ text: "hei igjen", senderId: "u-bo", senderDeviceId: "d1", editedAt: 1000 });
     expect(h.row("m2")?.text).toBe("from my laptop");
     expect(h.delivered).toEqual(["u-bo: hei"]);
+  });
+
+  it("delivers a caught-up message too, marked as not live, so it counts without a toast", async () => {
+    const h = harness();
+    h.mls.handle(incoming("dm_message", "u-bo", { type: "message", id: "m0", text: "while you were away" }, false));
+    h.mls.handle(incoming("dm_message", "u-bo", { type: "message", id: "m1", text: "now" }));
+    await h.settle();
+    expect(h.delivered).toEqual(["u-bo: while you were away (caught up)", "u-bo: now"]);
   });
 
   it("sends through the core, waits while it's held and keeps its own copy once sent", async () => {
