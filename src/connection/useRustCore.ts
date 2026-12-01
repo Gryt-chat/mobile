@@ -45,6 +45,7 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
           dmsOpen = true;
           const session = opened;
           publishRustDms(host, {
+            deviceId: event.device_id,
             send: (command) => session.send(command),
             listen: (listener) => {
               dmListeners.add(listener);

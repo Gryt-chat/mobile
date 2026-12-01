@@ -15,6 +15,8 @@ import { getLocalArchiveSnapshot, openLocalArchive } from "../archive/localArchi
 import { identityScopeFor } from "../identity/scope";
 import { sessionAddingDevicesOn, sessionOn } from "../mls/registry";
 import { ownDeviceLabel, orderOwnDevices } from "../mls/ownDevices";
+import { openRustSession } from "../../modules/rust-core";
+import { rustCoreOnNow } from "../connection/rustCoreSwitch";
 import { useServers } from "../servers/store";
 import { useShell } from "../shell/ShellContext";
 import { adoptApprover, approverInFlight } from "./activeApprover";
@@ -30,6 +32,7 @@ import { pairingFetch, phoneRelay } from "./relay";
 import { chooseHistory } from "./historyServer";
 import { LinkSteps } from "./LinkSteps";
 import { approverSteps, type ApproverInFlight } from "./linkStepsModel";
+import { createRustApprover } from "./rustPairing";
 import { Scanner } from "./Scanner";
 import { approverEndText, deviceLine, HISTORY_STAYS_HERE, locationLine, secondsLeft, sentHistoryText } from "./words";
 import { youPage } from "../shell/twoPane";
@@ -113,17 +116,20 @@ function useApprover() {
 
   const make = useCallback((): PhoneApprover => {
     const { origin, relay } = phoneRelay();
-    const approver = createPhoneApprover({
-      relay,
-      relayOrigin: origin,
-      fetch: pairingFetch,
-      devices: adderMarkingKnown(sessionAddingDevicesOn, identityScopeFor, markLinkedHere),
-      confirmOwner,
-      collectEnvelope: () => collectEnvelope(latest.current.servers, latest.current.profile),
-      refreshAccessToken,
-      history: openArchiveHistory(),
-      historyStore: chooseHistory(),
-    });
+    const envelope = () => collectEnvelope(latest.current.servers, latest.current.profile);
+    const approver = rustCoreOnNow()
+      ? createRustApprover({ relayOrigin: origin, confirmOwner, collectEnvelope: envelope, refreshAccessToken, open: openRustSession })
+      : createPhoneApprover({
+          relay,
+          relayOrigin: origin,
+          fetch: pairingFetch,
+          devices: adderMarkingKnown(sessionAddingDevicesOn, identityScopeFor, markLinkedHere),
+          confirmOwner,
+          collectEnvelope: envelope,
+          refreshAccessToken,
+          history: openArchiveHistory(),
+          historyStore: chooseHistory(),
+        });
     adoptApprover(approver);
     return approver;
   }, [refreshAccessToken]);
