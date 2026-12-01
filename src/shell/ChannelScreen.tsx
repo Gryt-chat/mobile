@@ -574,8 +574,12 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
     if (message?.mls) reportOnServer(messageId, mlsReportCopy(message));
     else reportOnServer(messageId);
   };
-  const edit = (messageId: string, text: string) =>
-    byId.get(messageId)?.mls ? mls.edit(messageId, text) : editOnServer(messageId, text);
+  const edit = (messageId: string, text: string) => {
+    const message = byId.get(messageId);
+    if (message?.mls) mls.edit(messageId, text);
+    // chat:edit carries plain text, so a sealed message is never edited on the server.
+    else if (!message?.sealed) editOnServer(messageId, text);
+  };
   const remove = (messageId: string) =>
     byId.get(messageId)?.mls ? mls.remove(messageId) : removeOnServer(messageId);
   /* The server's rule: manage_messages in a channel, anyone in a DM. An MLS message

@@ -28,6 +28,13 @@ describe("abilitiesFor", () => {
     });
   });
 
+  it("does not offer edit on a sealed message, which chat:edit would store in the clear", () => {
+    const a = abilitiesFor(message({ sealed: "v1.ciphertext", sealedState: "open" }), "u1", false);
+
+    expect(a.canEdit).toBe(false);
+    expect(a.canDelete).toBe(true);
+  });
+
   it("does not offer edit or delete on somebody else's", () => {
     const a = abilitiesFor(message({ sender_server_id: "u2" }), "u1", false);
 
