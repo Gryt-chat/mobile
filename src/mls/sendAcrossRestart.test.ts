@@ -140,7 +140,7 @@ function member(fake: FakeDeliveryService, who: string) {
     ownPersonKey: derivePersonKeyPair(SEEDS[who], SCOPE).publicKey,
     newDevice: async () => createMlsDevice({ seed: SEEDS[who], scope: SCOPE, deviceName: who }),
     onArchived: (a) => void archived.push(a),
-    onDelivered: (m) => void delivered.push(m.content?.id ?? null),
+    onDelivered: (m) => void delivered.push(m.live ? (m.content?.id ?? null) : `${m.content?.id} caught up`),
   });
   const texts = () => [...rows.values()].map((m) => m.text);
   return { session, line, texts, archived, delivered };
@@ -162,6 +162,17 @@ async function pair() {
 }
 
 describe("an MLS DM across a server restart", () => {
+  it("delivers a new message caught up after a reconnect as not live, so it counts and doesn't toast", async () => {
+    const { dm, kari, mia } = await pair();
+    mia.line.drop();
+    await kari.session.send(dm, "mia", { type: "reaction", id: "m0", emoji: "👍", action: "add" });
+    await kari.session.send(dm, "mia", message("m1", "while you were away"));
+    mia.line.back();
+    await mia.session.start();
+    await expect.poll(() => mia.texts()).toContain("while you were away");
+    expect(mia.delivered).toEqual(["m0", "m1 caught up"]);
+  });
+
   it("delivers only a new message from somebody else, which is what counts as unread", async () => {
     const { dm, kari, mia } = await pair();
     await kari.session.send(dm, "mia", { type: "reaction", id: "m0", emoji: "👍", action: "add" });

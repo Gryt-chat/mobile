@@ -78,11 +78,12 @@ export interface MlsSessionOptions {
   newDevice: () => Promise<MlsDeviceRecord>;
   /** Your name here, for the line a DM shows on the other person's phone (GRYT-2275). */
   senderName?: () => string | null;
-  /** A live message from somebody else, once archived. Not a catch-up backlog entry. */
+  /** A new message from somebody else, once archived. `live` is false for one caught up on. */
   onDelivered?: (message: {
     conversationId: string;
     senderId: string;
     content: Extract<MlsDmContent, { type: "message" }> | null;
+    live: boolean;
   }) => void;
   /** The server removed this phone here. The driver has stopped; the caller wipes and gates. */
   onDeviceRemoved?: () => void;
@@ -208,19 +209,20 @@ export function createMlsSession(options: MlsSessionOptions): MlsSession {
 
   async function received(m: MlsDecryptedMessage): Promise<void> {
     const content = readMlsDmContent(m.plaintext);
-    // A catch-up entry was never in `pushed`, and a device's own message never notifies it.
-    const deliver = pushed.delete(`${m.conversationId}:${m.seq}`) && m.senderServerUserId !== self;
+    // A catch-up entry was never in `pushed`, and a device's own message is never delivered to it.
+    const live = pushed.delete(`${m.conversationId}:${m.seq}`);
+    const mine = m.senderServerUserId === self;
     // Something a newer app sent, a new kind of content: skipped, not counted as broken.
     if (content === "newer") return;
     if (!content) {
       setProblems(m.conversationId, { undecryptable: (problems.get(m.conversationId)?.undecryptable ?? 0) + 1 });
-      if (deliver) options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content: null });
+      if (live && !mine) options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content: null, live });
       return;
     }
     await apply(m.conversationId, m.senderServerUserId, m.senderDeviceId, content, Date.parse(m.createdAt) || Date.now());
     await archived(m.conversationId, content.id, m.seq, m.epoch);
-    if (deliver && content.type === "message") {
-      options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content });
+    if (!mine && content.type === "message") {
+      options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content, live });
     }
     if (++handled % YIELD_EVERY === 0) await new Promise((resolve) => setTimeout(resolve, 0));
   }
