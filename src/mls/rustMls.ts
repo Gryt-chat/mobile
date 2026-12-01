@@ -1,7 +1,7 @@
 import type { DmSealingMode, MlsDmContent } from "@gryt/core";
 import { useSyncExternalStore } from "react";
 
-import type { RustCommand, RustEvent } from "../../modules/rust-core";
+import type { RustCommand, RustDmContent, RustEvent } from "../../modules/rust-core";
 import type { MessageArchive } from "../archive/messageArchive";
 import { applyMlsContent } from "./applyContent";
 import type { ConversationProblems, MlsSource } from "./session";
@@ -76,6 +76,13 @@ export function createRustMls({
     await applyMlsContent(await messages, { scope: storeScope, conversationId, senderId, senderDeviceId, content, at });
     changed(conversationId);
   };
+  const keep = (conversationId: string, senderId: string, senderDeviceId: string | undefined, wire: RustDmContent, at: number) => {
+    const { v: _v, ...fields } = wire;
+    const content = fields as MlsDmContent;
+    const kept = arriving.then(() => apply(conversationId, senderId, senderDeviceId, content, at));
+    arriving = kept.catch((e) => console.warn("[rust-core] Couldn't keep a DM:", e));
+    return { content, kept };
+  };
   const failAll = (error: Error) => {
     for (const p of sending.values()) p.reject(error);
     sending.clear();
@@ -134,10 +141,8 @@ export function createRustMls({
         }
         case "dm_message":
         case "dm_change": {
-          const { v: _v, ...fields } = event.content;
-          const content = fields as MlsDmContent;
-          arriving = arriving
-            .then(() => apply(event.conversation_id, event.sender_id, event.device_id, content, event.at))
+          const { content, kept } = keep(event.conversation_id, event.sender_id, event.device_id, event.content, event.at);
+          arriving = kept
             .then(() => {
               if (event.sender_id === me || event.type !== "dm_message") return;
               onDelivered?.({ conversationId: event.conversation_id, senderId: event.sender_id, content: content as Extract<MlsDmContent, { type: "message" }> });
@@ -149,7 +154,11 @@ export function createRustMls({
         case "dm_waiting":
         case "dm_failed": {
           const pending = sending.get(event.conversation_id);
-          if (pending?.id !== event.id) return;
+          if (pending?.id !== event.id) {
+            // The core sent this from its outbox after a restart, so nothing here is waiting to keep it.
+            if (event.type === "dm_sent") keep(event.conversation_id, me, undefined, event.content, event.at);
+            return;
+          }
           if (event.type === "dm_waiting") {
             pending.waiting = true;
             changed(event.conversation_id);

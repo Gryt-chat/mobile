@@ -44,7 +44,8 @@ export type RustEvent =
   | { type: "mls_error"; message: string }
   | ({ type: "dm_message" | "dm_change" } & RustDmIncoming)
   | { type: "dm_mode"; conversation_id: string; peer: string; mode: "mls" | "sealed_v1" | "refused"; reason: string | null }
-  | { type: "dm_sent" | "dm_waiting"; conversation_id: string; id: string }
+  | { type: "dm_sent"; conversation_id: string; id: string; at: number; content: RustDmContent }
+  | { type: "dm_waiting"; conversation_id: string; id: string }
   | { type: "dm_failed"; conversation_id: string; id: string; error: string }
   | { type: "channels"; channels: RustChannel[] }
   | ({ type: "message" } & RustMessage)
