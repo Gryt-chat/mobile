@@ -25,7 +25,7 @@ export interface RustMessage {
 }
 
 export interface RustDmContent {
-  type: "message" | "edit" | "delete" | "reaction";
+  type: "message" | "edit" | "delete" | "reaction" | "history" | "import" | "import_bundle";
   id: string;
   v?: number;
   text?: string;
@@ -33,6 +33,16 @@ export interface RustDmContent {
   attachments?: Record<string, object>;
   emoji?: string;
   action?: "add" | "remove";
+  entries?: object[];
+  source?: "discord";
+}
+
+export interface RustOwnDevice {
+  device_id: string;
+  name: string | null;
+  added_at: string | null;
+  last_seen_at: string | null;
+  this_device: boolean;
 }
 
 type RustDmIncoming = { conversation_id: string; seq: number; sender_id: string; device_id: string; at: number; id: string; content: RustDmContent; live?: boolean };
@@ -48,6 +58,14 @@ export type RustEvent =
   | { type: "dm_sent"; conversation_id: string; id: string; at: number; content: RustDmContent }
   | { type: "dm_waiting"; conversation_id: string; id: string }
   | { type: "dm_failed"; conversation_id: string; id: string; error: string }
+  | { type: "dm_undecryptable"; conversation_id: string; seq: number; reason: string }
+  | { type: "dm_lost"; conversation_id: string; reason: string }
+  | { type: "dm_joined"; conversation_id: string }
+  | { type: "dm_devices"; devices: RustOwnDevice[] | null; error?: string }
+  | { type: "dm_device_removed"; device_id: string; error: string | null }
+  | { type: "dm_devices_changed" }
+  | { type: "dm_diagnose"; conversation_id: string; details: object | null }
+  | { type: "dm_preview_signed"; device_id: string; key: string; sig: string }
   | { type: "channels"; channels: RustChannel[] }
   | ({ type: "message" } & RustMessage)
   | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }
@@ -119,6 +137,10 @@ export type RustCommand =
   | { type: "connect"; host: string; secure: boolean; nickname: string; secret?: string; scope?: string }
   | { type: "dm_send"; conversation_id: string; content: RustDmContent }
   | { type: "dm_mode"; conversation_id: string; peer: string }
+  | { type: "dm_devices" }
+  | { type: "dm_device_remove"; device_id: string }
+  | { type: "dm_diagnose"; conversation_id: string }
+  | { type: "dm_preview_sign"; key: string }
   | { type: "join"; conversation_id: string }
   | { type: "send"; conversation_id: string; text: string }
   | { type: "voice_join"; channel_id: string }

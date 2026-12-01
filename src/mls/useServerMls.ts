@@ -39,7 +39,7 @@ import {
 } from "./removedHere";
 import { retireOldDevices } from "./retireDevices";
 import { seenOnMlsFor } from "./seenOnMls";
-import { createMlsSession, type MlsSession, type SessionSocket } from "./session";
+import { createMlsSession, openImportBundle, type MlsSession, type SessionSocket } from "./session";
 import { publishPersonKey } from "./publishPersonKey";
 import { createRustMls, useRustDms } from "./rustMls";
 
@@ -67,6 +67,12 @@ function whenArchiveOpens(): { archive: Promise<LocalArchive>; stop: () => void 
   );
   return { archive, stop: () => stop() };
 }
+
+const fetchUploadFrom = (host: string) => async (fileId: string) => {
+  const resp = await fetch(attachmentUrl(host, fileId));
+  if (!resp.ok) throw new Error(`Upload fetch failed (${resp.status})`);
+  return new Uint8Array(await resp.arrayBuffer());
+};
 
 function ownDevicesCheck(host: string, scope: string, session: MlsSession, onNew?: (notice: DeviceNotice) => void) {
   return { host, scope, list: () => session.ownDevices(), onNew };
@@ -132,14 +138,20 @@ export function useServerMls({
   const rust = useRustDms(host);
   const onDeliveredRef = useRef(onDelivered);
   onDeliveredRef.current = onDelivered;
+  const onNewOwnDeviceRef = useRef(onNewOwnDevice);
+  onNewOwnDeviceRef.current = onNewOwnDevice;
 
   useEffect(() => {
     if (!rust || !serverUserId) return;
+    const storeScope = identityScopeFor(host);
     const made = createRustMls({
       send: rust.send,
-      storeScope: identityScopeFor(host),
+      storeScope,
       me: serverUserId,
+      capability,
       messages: openLocalArchive().then((archive) => archive.messages),
+      openBundle: (conversationId, content) => openImportBundle(fetchUploadFrom(host), conversationId, content),
+      onOwnDevicesChanged: () => void checkOwnDevices(ownDevicesCheck(host, storeScope, made, onNewOwnDeviceRef.current)),
       onDelivered: (message) => onDeliveredRef.current?.(message),
     });
     const off = rust.listen(made.handle);
@@ -152,7 +164,7 @@ export function useServerMls({
       made.dispose();
       publishMlsSource(host, null);
     };
-  }, [host, rust, serverUserId]);
+  }, [host, rust, serverUserId, capability]);
 
   useEffect(() => {
     if (rust || !socket || !ready || !serverUserId) return;
@@ -196,11 +208,7 @@ export function useServerMls({
         serverUserId,
         capability,
         getAccessToken,
-        fetchUpload: async (fileId) => {
-          const resp = await fetch(attachmentUrl(host, fileId));
-          if (!resp.ok) throw new Error(`Upload fetch failed (${resp.status})`);
-          return new Uint8Array(await resp.arrayBuffer());
-        },
+        fetchUpload: fetchUploadFrom(host),
         messages: archive.messages,
         store: archive.mlsState(storeScope),
         pinStore: peerPinStore,

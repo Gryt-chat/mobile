@@ -73,13 +73,15 @@ describe("createRustMls", () => {
     expect(changes).toHaveBeenCalledWith("dm_1");
   });
 
-  it("fails a send with the core's reason and refuses what the core can't send yet", async () => {
+  it("fails a send with the core's reason, and hands history to the core like any other content", async () => {
     const h = harness();
     const failed = h.mls.send("dm_1", "u-bo", { type: "reaction", id: "m1", emoji: "🦉", action: "add" });
     await h.settle();
     h.mls.handle({ type: "dm_failed", conversation_id: "dm_1", id: "m1", error: "unknown_conversation" });
     await expect(failed).rejects.toMatchObject({ code: "unknown_conversation" });
-    await expect(h.mls.send("dm_1", "u-bo", { type: "history", id: "h1", entries: [] })).rejects.toMatchObject({ code: "unsupported" });
+    void h.mls.send("dm_1", "u-bo", { type: "history", id: "h1", entries: [{ id: "m0", senderId: "u-bo", sentAt: 1, text: "old" }] });
+    await h.settle();
+    expect(h.sent.at(-1)).toMatchObject({ type: "dm_send", content: { type: "history", id: "h1" } });
   });
 
   it("answers the mode from the core, and gives up on everything when it closes", async () => {
@@ -92,5 +94,39 @@ describe("createRustMls", () => {
     h.mls.dispose();
     await expect(hanging).rejects.toThrow();
     await expect(h.mls.modeFor("dm_1", "u-bo")).rejects.toThrow();
+  });
+
+  it("asks the core about its own devices, a DM's details and the preview key, and fails what it refuses", async () => {
+    const h = harness();
+    const devices = h.mls.ownDevices();
+    expect(h.sent.at(-1)).toEqual({ type: "dm_devices" });
+    h.mls.handle({ type: "dm_devices", devices: [{ device_id: "d1", name: "iPhone", added_at: null, last_seen_at: null, this_device: true }] });
+    await expect(devices).resolves.toEqual([{ serverUserId: "u-me", deviceId: "d1", name: "iPhone", addedAt: null, lastSeenAt: null, thisDevice: true }]);
+
+    const removal = h.mls.removeOwnDevice("d2");
+    h.mls.handle({ type: "dm_device_removed", device_id: "d2", error: "not_found" });
+    await expect(removal).rejects.toMatchObject({ code: "not_found" });
+
+    const signed = h.mls.signDmPreview(new Uint8Array(32).fill(1));
+    const ask = h.sent.at(-1) as Extract<RustCommand, { type: "dm_preview_sign" }>;
+    h.mls.handle({ type: "dm_preview_signed", device_id: "d1", key: ask.key, sig: "sig" });
+    await expect(signed).resolves.toEqual({ deviceId: "d1", sig: "sig" });
+
+    const details = h.mls.diagnose("dm_1");
+    void h.mls.dispose();
+    await expect(details).rejects.toThrow();
+  });
+
+  it("shows what a DM can't read until the core joins it again", () => {
+    const h = harness();
+    const changes = vi.fn();
+    h.mls.onChange(changes);
+    h.mls.handle({ type: "dm_undecryptable", conversation_id: "dm_1", seq: 4, reason: "undecryptable" });
+    h.mls.handle({ type: "dm_lost", conversation_id: "dm_1", reason: "out_of_sync" });
+    expect(h.mls.problems("dm_1")).toEqual({ undecryptable: 1, lost: "out_of_sync" });
+    h.mls.handle({ type: "dm_joined", conversation_id: "dm_1" });
+    expect(h.mls.problems("dm_1")).toEqual({ undecryptable: 1, lost: null });
+    expect(h.mls.problems("dm_2")).toEqual({ undecryptable: 0, lost: null });
+    expect(changes).toHaveBeenCalledTimes(3);
   });
 });
