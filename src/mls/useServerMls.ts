@@ -26,6 +26,7 @@ import type { DeviceNotice } from "../pairing/newDeviceNotice";
 import { publishDmKey } from "../connection/publishDmKey";
 import { useServerMlsCapability } from "./capability";
 import { createModeOnlySource } from "./modeOnly";
+import { otherIdentitySource } from "./otherIdentity";
 import { publishMlsSource } from "./registry";
 import {
   authTimeOf,
@@ -69,28 +70,6 @@ function whenArchiveOpens(): { archive: Promise<LocalArchive>; stop: () => void 
 
 function ownDevicesCheck(host: string, scope: string, session: MlsSession, onNew?: (notice: DeviceNotice) => void) {
   return { host, scope, list: () => session.ownDevices(), onNew };
-}
-
-/** A phone with its own key: says so on every DM, and sends nothing new on MLS unless it was already in. */
-function otherIdentitySource(base: MlsSession, registered: boolean): MlsSession {
-  const refused = { kind: "refused", reason: "no_own_device" } as const;
-  return {
-    ...base,
-    problems: (conversationId) => {
-      const problems = base.problems(conversationId);
-      return problems.lost ? problems : { ...problems, lost: "other_identity" };
-    },
-    ...(registered
-      ? {}
-      : {
-          modeFor: async (conversationId: string, peer: string) => {
-            const mode = await base.modeFor(conversationId, peer).catch(() => refused);
-            return mode.kind === "sealed-v1" ? mode : refused;
-          },
-          send: () =>
-            Promise.reject(Object.assign(new Error("This phone has its own key here. Link it first."), { code: "other_identity" })),
-        }),
-  };
 }
 
 /** Wiped again on every start while it holds, so a crash between marking and wiping leaves nothing. */
@@ -164,8 +143,11 @@ export function useServerMls({
     });
     const off = rust.listen(made.handle);
     publishMlsSource(host, made);
+    // The core decides, from the server's refusal; the app only shows it.
+    const offOther = rust.listen((event) => event.type === "mls_other_identity" && publishMlsSource(host, otherIdentitySource(made, event.registered)));
     return () => {
       off();
+      offOther();
       made.dispose();
       publishMlsSource(host, null);
     };

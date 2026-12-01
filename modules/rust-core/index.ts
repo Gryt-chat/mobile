@@ -41,6 +41,7 @@ export type RustEvent =
   | { type: "ready"; server: string; me: string | null }
   | { type: "mls_ready"; device_id: string }
   | { type: "mls_removed" }
+  | { type: "mls_other_identity"; registered: boolean }
   | { type: "mls_error"; message: string }
   | ({ type: "dm_message" | "dm_change" } & RustDmIncoming)
   | { type: "dm_mode"; conversation_id: string; peer: string; mode: "mls" | "sealed_v1" | "refused"; reason: string | null }
