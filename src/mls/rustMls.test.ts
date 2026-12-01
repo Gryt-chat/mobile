@@ -54,12 +54,13 @@ describe("createRustMls", () => {
     expect(h.sent).toEqual([{ type: "dm_send", conversation_id: "dm_1", content: { type: "message", id: "m3", text: "hello", replyTo: "m1" } }]);
     h.mls.handle({ type: "dm_waiting", conversation_id: "dm_1", id: "m3" });
     expect(h.mls.waiting()).toBe(true);
-    h.mls.handle({ type: "dm_sent", conversation_id: "dm_1", id: "an-older-one" });
+    h.mls.handle({ type: "dm_sent", conversation_id: "dm_1", id: "an-older-one", at: 900, content: { v: 1, type: "message", id: "an-older-one", text: "from the outbox" } });
     expect(h.mls.waiting()).toBe(true);
-    h.mls.handle({ type: "dm_sent", conversation_id: "dm_1", id: "m3" });
+    h.mls.handle({ type: "dm_sent", conversation_id: "dm_1", id: "m3", at: 1000, content: { v: 1, type: "message", id: "m3", text: "hello", replyTo: "m1" } });
     await done;
     expect(h.mls.waiting()).toBe(false);
     expect(h.row("m3")).toMatchObject({ text: "hello", senderId: "u-me", replyTo: "m1" });
+    expect(h.row("an-older-one")).toMatchObject({ text: "from the outbox", senderId: "u-me", sentAt: 900 });
     expect(changes).toHaveBeenCalledWith("dm_1");
   });
 
