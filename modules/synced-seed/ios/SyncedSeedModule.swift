@@ -26,8 +26,10 @@ public class SyncedSeedModule: Module {
       var item: CFTypeRef?
       let status = SecItemCopyMatching(q as CFDictionary, &item)
       if status == errSecItemNotFound { return nil }
-      guard status == errSecSuccess, let data = item as? Data else { throw ReadFailed(status: status) }
-      return String(data: data, encoding: .utf8)
+      guard status == errSecSuccess, let data = item as? Data, let text = String(data: data, encoding: .utf8) else {
+        throw ReadFailed(status: status)
+      }
+      return text
     }
 
     AsyncFunction("write") { (value: String) -> Bool in

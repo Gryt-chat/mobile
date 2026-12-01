@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const keychain = new Map<string, string>();
 let icloud: string | null = null;
 let icloudFails = false;
-let asked = 0;
+let writeFails = false;
 vi.mock("expo-secure-store", () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
   getItemAsync: async (k: string) => keychain.get(k) ?? null,
@@ -18,12 +18,11 @@ vi.mock("../../modules/synced-seed", () => ({
     return icloud;
   },
   writeSyncedSeed: async (hex: string) => {
+    if (writeFails) throw new Error("Block Store is down");
     icloud = hex;
     return true;
   },
 }));
-
-vi.mock("./backupUnreachable", () => ({ askAboutBackup: () => void asked++ }));
 
 const { BackupUnreachableError, getOrCreateSeed, restoreSeed, startAsSomeoneNew } = await import("./seed");
 const { toHex } = await import("./encoding");
@@ -36,7 +35,7 @@ describe("the seed in iCloud Keychain (GRYT-1879)", () => {
     keychain.clear();
     icloud = null;
     icloudFails = false;
-    asked = 0;
+    writeFails = false;
   });
 
   it("puts a new phone's seed in iCloud too", async () => {
@@ -82,7 +81,6 @@ describe("the seed in iCloud Keychain (GRYT-1879)", () => {
     await expect(getOrCreateSeed()).rejects.toBeInstanceOf(BackupUnreachableError);
     expect(keychain.has(SEED_KEY)).toBe(false);
     expect(icloud).toBe(toHex(OTHER));
-    await vi.waitFor(() => expect(asked).toBe(1));
     icloudFails = false;
     expect(await getOrCreateSeed()).toEqual(OTHER);
   }, 10_000);
@@ -102,10 +100,33 @@ describe("the seed in iCloud Keychain (GRYT-1879)", () => {
     expect(icloud).toBe("not hex");
   });
 
-  it("starts someone new on this phone only, leaving the backup alone", async () => {
+  it("starts someone new over a damaged backup and backs the new seed up", async () => {
     icloud = "not hex";
     await startAsSomeoneNew();
+    expect(icloud).toBe(keychain.get(SEED_KEY));
+  });
+
+  it("refuses to start someone new when this phone or the backup has a seed", async () => {
+    keychain.set(SEED_KEY, toHex(OTHER));
+    await expect(startAsSomeoneNew()).rejects.toThrow();
+    keychain.clear();
+    icloud = toHex(OTHER);
+    await expect(startAsSomeoneNew()).rejects.toThrow();
+    expect(keychain.has(SEED_KEY)).toBe(false);
+  });
+
+  it("leaves a failed backup read alone when starting someone new", async () => {
+    icloud = toHex(OTHER);
+    icloudFails = true;
+    await startAsSomeoneNew();
     expect(keychain.has(SEED_KEY)).toBe(true);
-    expect(icloud).toBe("not hex");
+    expect(icloud).toBe(toHex(OTHER));
+  });
+
+  it("fails a restore whose backup write fails, and changes nothing", async () => {
+    keychain.set(SEED_KEY, toHex(OTHER));
+    writeFails = true;
+    await expect(restoreSeed(Uint8Array.from({ length: 32 }, (_, i) => i + 1))).rejects.toThrow();
+    expect(keychain.get(SEED_KEY)).toBe(toHex(OTHER));
   });
 });

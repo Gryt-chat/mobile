@@ -2,28 +2,45 @@ import { Alert } from "react-native";
 import { router } from "expo-router";
 
 import { youPage } from "../shell/twoPane";
+import { startAsSomeoneNew } from "./seed";
 
-let showing = false;
+const retries = new Set<() => void>();
 
-/** One prompt at a time, however many callers hit the unreadable backup. */
-export function askAboutBackup(startNew: () => Promise<void>): void {
-  if (showing) return;
-  showing = true;
-  const done = () => void (showing = false);
+/** One prompt at a time; every caller that hit the unreadable backup is retried when it closes. */
+export function askAboutBackup(retry: () => void): void {
+  retries.add(retry);
+  if (retries.size > 1) return;
+  const again = () => {
+    const waiting = [...retries];
+    retries.clear();
+    waiting.forEach((r) => r());
+  };
   Alert.alert(
     "We couldn't reach your backup",
-    "Your Gryt identity is backed up, but we can't read it right now.",
+    "We couldn't check for your backup right now.",
     [
-      { text: "Try again", onPress: done },
-      { text: "Restore with 24 words", onPress: () => (done(), router.push(youPage("/identity"))) },
+      { text: "Try again", onPress: again },
+      { text: "Restore with 24 words", onPress: () => (retries.clear(), router.push(youPage("/identity"))) },
       {
         text: "Start as someone new",
         style: "destructive",
         onPress: () =>
-          Alert.alert("Start as someone new?", "Your servers and DMs will see a new person.", [
-            { text: "Cancel", style: "cancel", onPress: done },
-            { text: "Start as someone new", style: "destructive", onPress: () => void startNew().finally(done) },
-          ]),
+          Alert.alert(
+            "Start as someone new?",
+            "This phone stops using your backup and starts a new identity that gets backed up. Your servers and DMs will see a new person.",
+            [
+              { text: "Cancel", style: "cancel", onPress: () => retries.clear() },
+              {
+                text: "Start as someone new",
+                style: "destructive",
+                onPress: () =>
+                  void startAsSomeoneNew().then(again, (e: Error) => {
+                    retries.clear();
+                    Alert.alert("That didn't go through", e.message);
+                  }),
+              },
+            ],
+          ),
       },
     ],
     { cancelable: false },

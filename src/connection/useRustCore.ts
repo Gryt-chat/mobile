@@ -5,7 +5,7 @@ import { getLocalIdentity } from "../identity/localIdentity";
 import { base64Url, toHex } from "../identity/encoding";
 import { importedKeyFor } from "../identity/importedKeys";
 import { derivationScopeFor } from "../identity/linkedScopes";
-import { getOrCreateSeed } from "../identity/seed";
+import { BackupUnreachableError, getOrCreateSeed } from "../identity/seed";
 import { publishRustDms } from "../mls/rustMls";
 import { readyState, routeSocket, toMessage, type CoreVoiceLink, type RustLink } from "./rustCore";
 import type { Connection } from "./useConnection";
@@ -29,6 +29,7 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
   const [provedHost, setProvedHost] = useState<string | null>(null);
   if (host && js.online && provedHost !== host) setProvedHost(host);
   const proved = !!host && provedHost === host;
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!host || !proved) return;
@@ -93,7 +94,10 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
       if (!opened) return;
       opened.send({ type: "connect", host, secure, nickname: nicknameRef.current, ...(secret ? { secret } : { scope }) });
       setSession(opened);
-    })().catch((e) => console.warn("[rust-core] Couldn't open:", e));
+    })().catch((e) => {
+      if (e instanceof BackupUnreachableError) void import("../identity/backupUnreachable").then((m) => m.askAboutBackup(() => setAttempt((n) => n + 1)));
+      else console.warn("[rust-core] Couldn't open:", e);
+    });
     return () => {
       cancelled = true;
       if (dmsOpen) publishRustDms(host, null);
@@ -105,7 +109,7 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
       setSession(null);
       setChannels(null);
     };
-  }, [host, secure, proved]);
+  }, [host, secure, proved, attempt]);
 
   const listed = channels !== null;
   const link = useMemo<RustLink | null>(() => {

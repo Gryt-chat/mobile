@@ -35,7 +35,7 @@ export function getOrCreateSeed(): Promise<Uint8Array> {
 /** The backed-up seed exists but couldn't be read. No seed is made and nothing is written then. */
 export class BackupUnreachableError extends Error {
   constructor() {
-    super("Your Gryt identity is backed up, but we can't read it right now.");
+    super("We couldn't check for your backup right now.");
   }
 }
 
@@ -75,20 +75,15 @@ async function readOrCreateSeed(): Promise<Uint8Array> {
     // A phone from before GRYT-1879 puts its seed in iCloud once. One that differs is left there:
     // the server's one-key check (GRYT-1868) decides which is the account's.
     const synced = await readSynced(1);
-    if (synced.ok && synced.hex === null) await writeSyncedSeed(existing);
+    if (synced.ok && synced.hex === null) await writeSyncedSeed(existing).catch(() => false);
     return seed;
   }
 
   const synced = await readSynced(READ_ATTEMPTS);
-  if (!synced.ok) throw unreachable();
+  if (!synced.ok) throw new BackupUnreachableError();
   if (synced.hex !== null) {
-    let seed: Uint8Array;
-    try {
-      seed = fromHex(synced.hex);
-      assertUsableSeed(seed);
-    } catch {
-      throw unreachable();
-    }
+    const seed = usableSeed(synced.hex);
+    if (!seed) throw new BackupUnreachableError();
     await SecureStore.setItemAsync(SEED_KEY, synced.hex, OPTIONS);
     return seed;
   }
@@ -97,22 +92,33 @@ async function readOrCreateSeed(): Promise<Uint8Array> {
   assertUsableSeed(seed);
 
   await SecureStore.setItemAsync(SEED_KEY, toHex(seed), OPTIONS);
-  await writeSyncedSeed(toHex(seed));
+  await writeSyncedSeed(toHex(seed)).catch(() => false);
   return seed;
 }
 
-function unreachable(): BackupUnreachableError {
-  // Loaded late so the identity code doesn't pull React Native into every test that imports it.
-  void import("./backupUnreachable").then((m) => m.askAboutBackup(startAsSomeoneNew));
-  return new BackupUnreachableError();
+function usableSeed(hex: string): Uint8Array | null {
+  try {
+    const seed = fromHex(hex);
+    assertUsableSeed(seed);
+    return seed;
+  } catch {
+    return null;
+  }
 }
 
-/** A new seed on this phone only, for when the backed-up one can't be read. The backup is left alone. */
+/**
+ * A new seed for when the backup can't be checked. Refuses if this phone or the backup has a seed;
+ * the new one goes to the backup only when the backup is empty or damaged.
+ */
 export async function startAsSomeoneNew(): Promise<void> {
+  if (await SecureStore.getItemAsync(SEED_KEY, OPTIONS)) throw new Error("This phone already has an identity.");
+  const synced = await readSynced(1);
+  if (synced.ok && synced.hex !== null && usableSeed(synced.hex)) throw new Error("Your backup can be read now. Try again instead.");
   const seed = Crypto.getRandomBytes(SEED_BYTES);
   assertUsableSeed(seed);
   await clearImportedKeys();
   await SecureStore.setItemAsync(SEED_KEY, toHex(seed), OPTIONS);
+  if (synced.ok) await writeSyncedSeed(toHex(seed)).catch(() => false);
 }
 
 /** Whether an identity exists yet, without creating one. */
@@ -126,10 +132,10 @@ export async function hasSeed(): Promise<boolean> {
  */
 export async function restoreSeed(seed: Uint8Array): Promise<void> {
   assertUsableSeed(seed);
+  // Restored or linked on purpose: this is the account's key now, so the backup goes first and must take it.
+  await writeSyncedSeed(toHex(seed));
   await clearImportedKeys();
   await SecureStore.setItemAsync(SEED_KEY, toHex(seed), OPTIONS);
-  // Restored or linked on purpose: this is the account's key now, so iCloud follows.
-  await writeSyncedSeed(toHex(seed));
 }
 
 /** Become the identity a linking device handed over: its seed, and the keys the seed can't derive. */
