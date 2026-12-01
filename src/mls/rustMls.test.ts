@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { RustCommand, RustEvent } from "../../modules/rust-core";
 import type { ArchivedMessage } from "../archive/messageArchive";
+import { publishMlsSource, sessionAddingDevicesOn, sessionOn } from "./registry";
 import { createRustMls } from "./rustMls";
 
 function harness() {
@@ -104,13 +105,18 @@ describe("createRustMls", () => {
     await expect(devices).resolves.toEqual([{ serverUserId: "u-me", deviceId: "d1", name: "iPhone", addedAt: null, lastSeenAt: null, thisDevice: true }]);
 
     const removal = h.mls.removeOwnDevice("d2");
-    h.mls.handle({ type: "dm_device_removed", device_id: "d2", error: "not_found" });
-    await expect(removal).rejects.toMatchObject({ code: "not_found" });
+    h.mls.handle({ type: "dm_device_removed", device_id: "d2", error: "not_found", message: "Expected" });
+    await expect(removal).rejects.toMatchObject({ code: "not_found", message: "Expected" });
 
     const signed = h.mls.signDmPreview(new Uint8Array(32).fill(1));
     const ask = h.sent.at(-1) as Extract<RustCommand, { type: "dm_preview_sign" }>;
     h.mls.handle({ type: "dm_preview_signed", device_id: "d1", key: ask.key, sig: "sig" });
     await expect(signed).resolves.toEqual({ deviceId: "d1", sig: "sig" });
+
+    const early = h.mls.signDmPreview(new Uint8Array(32).fill(2));
+    const asked = h.sent.at(-1) as Extract<RustCommand, { type: "dm_preview_sign" }>;
+    h.mls.handle({ type: "dm_preview_signed", device_id: null, key: asked.key, sig: null, error: "not_ready" });
+    await expect(early, "the core isn't running yet").resolves.toBeNull();
 
     const details = h.mls.diagnose("dm_1");
     void h.mls.dispose();
@@ -128,5 +134,18 @@ describe("createRustMls", () => {
     expect(h.mls.problems("dm_1")).toEqual({ undecryptable: 1, lost: null });
     expect(h.mls.problems("dm_2")).toEqual({ undecryptable: 0, lost: null });
     expect(changes).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up on signing when the core never answers, and leaves pairing to the core", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const signed = h.mls.signDmPreview(new Uint8Array(32));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(signed).resolves.toBeNull();
+    vi.useRealTimers();
+    publishMlsSource("chat.example", h.mls);
+    expect(sessionAddingDevicesOn("chat.example")).toBeUndefined();
+    expect(sessionOn("chat.example")).toBe(h.mls);
+    publishMlsSource("chat.example", null);
   });
 });

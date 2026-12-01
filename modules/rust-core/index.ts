@@ -61,11 +61,11 @@ export type RustEvent =
   | { type: "dm_undecryptable"; conversation_id: string; seq: number; reason: string }
   | { type: "dm_lost"; conversation_id: string; reason: string }
   | { type: "dm_joined"; conversation_id: string }
-  | { type: "dm_devices"; devices: RustOwnDevice[] | null; error?: string }
-  | { type: "dm_device_removed"; device_id: string; error: string | null }
+  | { type: "dm_devices"; devices: RustOwnDevice[] | null; error?: string; message?: string }
+  | { type: "dm_device_removed"; device_id: string; error: string | null; message?: string | null }
   | { type: "dm_devices_changed" }
   | { type: "dm_diagnose"; conversation_id: string; details: object | null }
-  | { type: "dm_preview_signed"; device_id: string; key: string; sig: string }
+  | { type: "dm_preview_signed"; device_id: string | null; key: string; sig: string | null; error?: string }
   | { type: "channels"; channels: RustChannel[] }
   | ({ type: "message" } & RustMessage)
   | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }

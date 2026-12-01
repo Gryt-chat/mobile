@@ -9,6 +9,7 @@ import type { ConversationProblems, MlsSession } from "./session";
 
 const NO_PROBLEMS: ConversationProblems = { undecryptable: 0, lost: null };
 const closed = () => new Error("This connection has closed.");
+const SIGN_WAIT_MS = 10_000;
 
 export interface RustDms {
   deviceId: string;
@@ -55,6 +56,7 @@ export function useRustDms(host: string): RustDms | null {
 }
 
 export interface RustMls extends MlsSession {
+  readonly rustCore: true;
   handle(event: RustEvent): void;
 }
 
@@ -142,7 +144,8 @@ export function createRustMls({
         reject(new Error("The Rust core didn't take the request."));
       }
     });
-  const refused = (error: string) => Object.assign(new Error("The Rust core couldn't do that."), { code: error });
+  const refused = (error: string | undefined, message: string | null | undefined) =>
+    Object.assign(new Error(message || "Something went wrong with your devices here. Try again."), { code: error ?? "unknown" });
   const answered = (event: RustEvent): boolean => {
     const answer = (key: string) => {
       const waiters = asks.get(key) ?? [];
@@ -154,6 +157,7 @@ export function createRustMls({
       case "dm_devices":
         return answer("devices");
       case "dm_device_removed":
+        changed(null);
         return answer(`removed\n${event.device_id}`);
       case "dm_diagnose":
         return answer(`diagnose\n${event.conversation_id}`);
@@ -169,6 +173,7 @@ export function createRustMls({
         setProblems(event.conversation_id, { lost: null });
         return true;
       case "dm_devices_changed":
+        changed(null);
         onOwnDevicesChanged?.();
         return true;
       default:
@@ -177,27 +182,35 @@ export function createRustMls({
   };
 
   return {
+    rustCore: true,
     storeScope,
     capability,
     start: async () => {},
     noteConversations: () => {},
     ownDevices: () =>
       ask("devices", { type: "dm_devices" }, (e) => {
-        if (e.type !== "dm_devices" || !e.devices) throw refused(e.type === "dm_devices" ? (e.error ?? "unknown") : "unknown");
+        if (e.type !== "dm_devices") throw refused(undefined, null);
+        if (!e.devices) throw refused(e.error, e.message);
         return e.devices.map(
           (d): MlsOwnDevice => ({ serverUserId: me, deviceId: d.device_id, name: d.name, addedAt: d.added_at, lastSeenAt: d.last_seen_at, thisDevice: d.this_device }),
         );
       }),
     removeOwnDevice: (deviceId) =>
       ask(`removed\n${deviceId}`, { type: "dm_device_remove", device_id: deviceId }, (e) => {
-        if (e.type === "dm_device_removed" && e.error) throw refused(e.error);
+        if (e.type === "dm_device_removed" && e.error) throw refused(e.error, e.message);
       }),
     diagnose: (conversationId) =>
       ask(`diagnose\n${conversationId}`, { type: "dm_diagnose", conversation_id: conversationId }, (e) => (e.type === "dm_diagnose" ? e.details : null) as MlsDmDiagnostics),
     signDmPreview: (publicKey) => {
       const key = base64Url(publicKey);
-      return ask(`preview\n${key}`, { type: "dm_preview_sign", key }, (e) => (e.type === "dm_preview_signed" ? { deviceId: e.device_id, sig: e.sig } : null));
+      const signed = ask(`preview\n${key}`, { type: "dm_preview_sign", key }, (e) =>
+        e.type === "dm_preview_signed" && e.device_id && e.sig ? { deviceId: e.device_id, sig: e.sig } : null,
+      ).catch(() => null);
+      // A push registration waits on this, so it gives up rather than hang.
+      const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), SIGN_WAIT_MS));
+      return Promise.race([signed, late]);
     },
+    // Linking on the core goes through its own pairing; registry.sessionAddingDevicesOn leaves this source out.
     addOwnDevice: () => Promise.reject(Object.assign(new Error("Linking goes through the core's own pairing."), { code: "unsupported" })),
     groupPositions: async () => [],
     modeFor(conversationId, peer) {

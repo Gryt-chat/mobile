@@ -144,6 +144,7 @@ export function useServerMls({
   useEffect(() => {
     if (!rust || !serverUserId) return;
     const storeScope = identityScopeFor(host);
+    const checkMine = () => void checkOwnDevices(ownDevicesCheck(host, storeScope, made, onNewOwnDeviceRef.current));
     const made = createRustMls({
       send: rust.send,
       storeScope,
@@ -151,17 +152,22 @@ export function useServerMls({
       capability,
       messages: openLocalArchive().then((archive) => archive.messages),
       openBundle: (conversationId, content) => openImportBundle(fetchUploadFrom(host), conversationId, content),
-      onOwnDevicesChanged: () => void checkOwnDevices(ownDevicesCheck(host, storeScope, made, onNewOwnDeviceRef.current)),
+      onOwnDevicesChanged: checkMine,
       onDelivered: (message) => onDeliveredRef.current?.(message),
     });
     const off = rust.listen(made.handle);
+    // As after the TypeScript session's start(): each time the core's driver is up again.
+    const offReady = rust.listen((event) => {
+      if (event.type === "mls_ready") checkMine();
+    });
     publishMlsSource(host, made);
     // The core decides, from the server's refusal; the app only shows it.
     const offOther = rust.listen((event) => event.type === "mls_other_identity" && publishMlsSource(host, otherIdentitySource(made, event.registered)));
     return () => {
       off();
+      offReady();
       offOther();
-      made.dispose();
+      void made.dispose();
       publishMlsSource(host, null);
     };
   }, [host, rust, serverUserId, capability]);
