@@ -7,6 +7,8 @@ export interface MlsDeliveredMessage {
   senderId: string;
   /** Null when the MLS layer decrypted fine but the content inside didn't decode. */
   content: { type: "message"; text: string } | null;
+  /** False for one caught up on after a reconnect, which counts as unread but doesn't toast. */
+  live: boolean;
 }
 
 export interface MlsDmToast {
@@ -29,7 +31,7 @@ export function mlsDmToast(
     preview: (text: string) => string | undefined;
   },
 ): MlsDmToast | null {
-  if (options.active) return null;
+  if (options.active || !message.live) return null;
   if (!announcesMessages(options.host, options.channel)) return null;
 
   if (!message.content) {

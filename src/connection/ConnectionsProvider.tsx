@@ -314,7 +314,7 @@ function ServerConnection({
    */
   const activeRef = useRef(active);
   activeRef.current = active;
-  type MlsDelivered = { conversationId: string; senderId: string; content: Extract<MlsDmContent, { type: "message" }> | null };
+  type MlsDelivered = { conversationId: string; senderId: string; content: Extract<MlsDmContent, { type: "message" }> | null; live: boolean };
   const deliverRef = useRef<(message: MlsDelivered) => void>(() => {});
   const handleMlsDelivered = useCallback((message: MlsDelivered) => deliverRef.current(message), []);
   const toastRef = useRef(toast);
@@ -366,7 +366,7 @@ function ServerConnection({
     // Counted once decrypted, so a reaction, an edit or a delete never adds one. Null is unreadable.
     if (message.content) markUnread(server.host, message.conversationId);
     const toastMessage = mlsDmToast(
-      { conversationId: message.conversationId, senderId: message.senderId, content: message.content },
+      { conversationId: message.conversationId, senderId: message.senderId, content: message.content, live: message.live },
       {
         active: activeRef.current,
         host: server.host,

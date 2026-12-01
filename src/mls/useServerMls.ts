@@ -128,11 +128,12 @@ export function useServerMls({
   ready: boolean;
   serverUserId: string | null;
   getAccessToken: () => Promise<string | null>;
-  /** A live message from somebody else, once archived — for a toast and a sound. */
+  /** A new message from somebody else, once archived: counted, and toasted when `live`. */
   onDelivered?: (message: {
     conversationId: string;
     senderId: string;
     content: Extract<MlsDmContent, { type: "message" }> | null;
+    live: boolean;
   }) => void;
   /** One of your own devices showed up here that this phone didn't link, for a toast (GRYT-1576). */
   onNewOwnDevice?: (notice: DeviceNotice) => void;

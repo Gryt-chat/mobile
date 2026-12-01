@@ -60,7 +60,7 @@ export function createRustMls({
   storeScope: string;
   me: string;
   messages: Promise<Pick<MessageArchive, "get" | "put" | "remove">>;
-  onDelivered?: (message: { conversationId: string; senderId: string; content: Extract<MlsDmContent, { type: "message" }> | null }) => void;
+  onDelivered?: (message: { conversationId: string; senderId: string; content: Extract<MlsDmContent, { type: "message" }> | null; live: boolean }) => void;
 }): RustMls {
   const listeners = new Set<(conversationId: string | null) => void>();
   const modes = new Map<string, { resolve: (mode: DmSealingMode) => void; reject: (error: Error) => void }[]>();
@@ -145,7 +145,8 @@ export function createRustMls({
           arriving = kept
             .then(() => {
               if (event.sender_id === me || event.type !== "dm_message") return;
-              onDelivered?.({ conversationId: event.conversation_id, senderId: event.sender_id, content: content as Extract<MlsDmContent, { type: "message" }> });
+              // The core doesn't say whether it caught this up, so it toasts as it always has.
+              onDelivered?.({ conversationId: event.conversation_id, senderId: event.sender_id, content: content as Extract<MlsDmContent, { type: "message" }>, live: true });
             })
             .catch((e) => console.warn("[rust-core] Couldn't keep a DM:", e));
           return;
