@@ -145,8 +145,8 @@ export function createRustMls({
           arriving = kept
             .then(() => {
               if (event.sender_id === me || event.type !== "dm_message") return;
-              // The core doesn't say whether it caught this up, so it toasts as it always has.
-              onDelivered?.({ conversationId: event.conversation_id, senderId: event.sender_id, content: content as Extract<MlsDmContent, { type: "message" }>, live: true });
+              // Caught up or live, it counts; only a live one toasts. A core from before `live` toasts as it always has.
+              onDelivered?.({ conversationId: event.conversation_id, senderId: event.sender_id, content: content as Extract<MlsDmContent, { type: "message" }>, live: event.live ?? true });
             })
             .catch((e) => console.warn("[rust-core] Couldn't keep a DM:", e));
           return;
