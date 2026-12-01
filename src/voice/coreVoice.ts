@@ -37,6 +37,7 @@ export interface CoreHeard {
   micSpeaking: boolean;
   bufferedByUser: ReadonlyMap<string, number>;
   rttByUser: ReadonlyMap<string, number>;
+  concealedByUser: ReadonlyMap<string, number>;
   speaking: ReadonlySet<string>;
 }
 
@@ -48,6 +49,7 @@ export function heardFrom(event: Extract<RustEvent, { type: "voice_report" }>): 
     micSpeaking: event.mic_speaking,
     bufferedByUser: map(event.buffered),
     rttByUser: map(event.rtt),
+    concealedByUser: map(event.concealed ?? {}),
     speaking: new Set(event.speaking),
   };
 }

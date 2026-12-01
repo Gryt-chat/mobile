@@ -120,7 +120,7 @@ export function useCoreVoice(link: CoreVoiceLink | null, voice: VoiceState, push
             bufferedByUser: h.bufferedByUser,
             sampleRate: null,
             rttByUser: h.rttByUser,
-            concealedByUser: new Map(),
+            concealedByUser: h.concealedByUser,
           }
         );
       },

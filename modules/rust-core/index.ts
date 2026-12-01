@@ -66,6 +66,7 @@ export type RustVoiceEvent =
       levels: Record<string, number>;
       buffered: Record<string, number>;
       rtt: Record<string, number>;
+      concealed?: Record<string, number>;
       speaking: string[];
     };
 
