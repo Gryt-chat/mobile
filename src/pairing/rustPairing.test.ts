@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { RustCommand, RustEvent } from "../../modules/rust-core";
+import type { ArchivedMessage } from "../archive/messageArchive";
 import { base64Url, base64UrlDecode } from "../identity/encoding";
 import { createRustApprover, createRustNewDevice } from "./rustPairing";
 
@@ -57,6 +58,7 @@ describe("createRustNewDevice", () => {
         commits.push(envelope);
       },
       deviceOn: async (host) => (host === "chat.example" ? "dev-1" : null),
+      keepHistory: async () => {},
       open: core.open,
     });
     link.start();
@@ -130,7 +132,7 @@ describe("createRustNewDevice", () => {
       ],
     });
     expect(link.state.committed).toBe(true);
-    expect(link.state.historyLeftBehind).toBe(true);
+    expect(link.state.historyLeftBehind).toBe(false);
     await settle();
     expect(core.sent.at(-1)).toEqual({
       type: "link_ready",
@@ -140,6 +142,7 @@ describe("createRustNewDevice", () => {
 
     core.emit({ type: "link", phase: "done", from: "Mac" });
     expect(link.state.pairing).toEqual({ phase: "done", from: "Mac" });
+    expect(link.state.historyLeftBehind, "no history came, so it stayed on the Mac").toBe(true);
     expect(core.closed()).toBe(true);
   });
 
@@ -151,6 +154,7 @@ describe("createRustNewDevice", () => {
       device: DEVICE,
       commit: () => Promise.reject(new Error("Keychain said no")),
       deviceOn: async () => null,
+      keepHistory: async () => {},
       open: core.open,
     });
     link.start();
@@ -178,6 +182,7 @@ describe("createRustNewDevice", () => {
       device: DEVICE,
       commit: async () => {},
       deviceOn: async () => null,
+      keepHistory: async () => {},
       open: () => null,
     });
     link.start();
@@ -185,6 +190,57 @@ describe("createRustNewDevice", () => {
       phase: "ended",
       reason: "relay_error",
     });
+  });
+});
+
+describe("history on the core", () => {
+  const progress = { messages: 2, total: 2, complete: true, oldest: 5, truncated: false, missing: 0, refused: 0 };
+
+  it("keeps what the core fetches in the app's archive and says how far it got", async () => {
+    const core = fakeCore();
+    const kept: ArchivedMessage[] = [];
+    const link = createRustNewDevice({
+      relayOrigin: "x",
+      ownRelay: false,
+      device: DEVICE,
+      commit: async () => {},
+      deviceOn: async () => null,
+      keepHistory: async (messages) => void kept.push(...messages),
+      open: core.open,
+    });
+    link.start();
+    core.emit({
+      type: "link_history",
+      records: [
+        { scope: "chat.example", conversationId: "dm_1", messageId: "m1", sentAt: 5, message: { senderId: "u", text: "old", attachments: {} } },
+        { scope: "chat.example", conversationId: "dm_1", messageId: "m2", sentAt: 6, message: { text: "no sender" } },
+      ],
+    });
+    await settle();
+    expect(kept).toEqual([{ scope: "chat.example", conversationId: "dm_1", messageId: "m1", sentAt: 5, senderId: "u", text: "old", attachments: {} }]);
+    expect(core.sent.at(-1)).toEqual({ type: "link_history_kept", ok: true });
+    core.emit({ type: "link_history_progress", ...progress });
+    expect(link.state.history).toMatchObject({ messages: 2, complete: true, chunks: 0 });
+    core.emit({ type: "link", phase: "joining", from: "Mac", servers: [{ host: "a", name: "A", scope: "a", nickname: null, scheme: null }] });
+    core.emit({ type: "link", phase: "done", from: "Mac" });
+    expect(link.state.historyLeftBehind).toBe(false);
+  });
+
+  it("tells the core when the archive wouldn't take it", async () => {
+    const core = fakeCore();
+    const link = createRustNewDevice({
+      relayOrigin: "x",
+      ownRelay: false,
+      device: DEVICE,
+      commit: async () => {},
+      deviceOn: async () => null,
+      keepHistory: () => Promise.reject(new Error("disk full")),
+      open: core.open,
+    });
+    link.start();
+    core.emit({ type: "link_history", records: [{ scope: "s", conversationId: "c", messageId: "m", sentAt: 1, message: { senderId: "u", text: "t", attachments: {} } }] });
+    await settle();
+    expect(core.sent.at(-1)).toEqual({ type: "link_history_kept", ok: false, message: "disk full" });
   });
 });
 
@@ -265,8 +321,9 @@ describe("createRustApprover", () => {
       done: 2,
       total: 3,
     });
-    expect(a.state.historyLeftBehind).toBe(true);
+    expect(a.state.historyLeftBehind).toBe(false);
     core.emit({ type: "approve", phase: "done", device: DEVICE });
+    expect(a.state.historyLeftBehind, "nothing was sent").toBe(true);
     expect(a.state.pairing).toEqual({
       phase: "done",
       device: DEVICE,

@@ -11,6 +11,7 @@ import type { HistoryProgress } from "@gryt/core";
 
 import { useGrytAccount } from "../account/AccountProvider";
 import { openLocalArchive } from "../archive/localArchive";
+import type { ArchivedMessage } from "../archive/messageArchive";
 import { DEFAULT_IDENTITY_URL, normalizeAuthUrl } from "../account/authServer";
 import { openRustSession } from "../../modules/rust-core";
 import { rustCoreOnNow } from "../connection/rustCoreSwitch";
@@ -114,7 +115,8 @@ function useLink() {
       );
     if (rustCoreOnNow()) {
       const deviceOn = (host: string, signal: AbortSignal) => rustDeviceOn(normalizeHost(host), signal);
-      return createRustNewDevice({ relayOrigin: origin, ownRelay: own, device: PHONE_DEVICE_INFO, commit, deviceOn, open: openRustSession });
+      const keepHistory = async (messages: ArchivedMessage[]) => (await openLocalArchive()).messages.put(messages);
+      return createRustNewDevice({ relayOrigin: origin, ownRelay: own, device: PHONE_DEVICE_INFO, commit, deviceOn, keepHistory, open: openRustSession });
     }
     return createPhoneNewDevice({
       relay,

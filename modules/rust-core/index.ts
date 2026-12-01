@@ -1,3 +1,4 @@
+import type { HistoryRecord } from "@gryt/crypto";
 import { requireOptionalNativeModule, type EventSubscription } from "expo-modules-core";
 
 interface RustCoreModule {
@@ -94,7 +95,19 @@ export type RustPairingEvent =
       done?: number;
       total?: number;
       reason?: string;
-    };
+    }
+  | ({ type: "link_history_progress" | "approve_history" } & RustHistoryProgress)
+  | { type: "link_history"; records: HistoryRecord[] };
+
+export interface RustHistoryProgress {
+  messages: number;
+  total: number | null;
+  complete: boolean;
+  oldest: number | null;
+  truncated: boolean;
+  missing: number;
+  refused: number;
+}
 
 export type RustVoiceEvent =
   | { type: "voice_granted"; room_id: string }
@@ -127,6 +140,7 @@ export type RustCommand =
   | { type: "voice_gains"; gains: Record<string, number> }
   | { type: "link_start"; relay: string; qr_relay: boolean; name: string; app: string; platform: string }
   | { type: "link_committed"; ok: boolean; message?: string }
+  | { type: "link_history_kept"; ok: boolean; message?: string }
   | { type: "link_ready"; devices: { host: string; device_id: string }[] }
   | { type: "link_stop" | "approve_stop"; reason: "cancelled" | "mismatch" }
   | ({ type: "approve_start"; relay: string } & ({ qr: string } | { code: string }))
