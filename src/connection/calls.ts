@@ -57,8 +57,8 @@ export function hasExpired(ring: IncomingCall | null, now: number): boolean {
  * What to say out loud when a ring ends — only the endings somebody is waiting on.
  * "Answered" is followed by being in a call, which says itself.
  */
-export function endedMessage(payload: CallWithdrawn): string | null {
-  if (payload?.reason === "declined") return "Call declined";
+export function endedMessage(payload: CallWithdrawn, me?: string): string | null {
+  if (payload?.reason === "declined") return payload.ended_by && payload.ended_by === me ? null : "Call declined";
   if (payload?.reason === "timeout") return "No answer";
   return null;
 }
