@@ -1,5 +1,6 @@
 import { SFUConnectionState, type SFUInterface } from "@gryt/voice/native";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { requestRecordingPermissionsAsync } from "expo-audio";
 import { PermissionsAndroid, Platform } from "react-native";
 
 import type { CoreVoiceLink } from "../connection/rustCore";
@@ -19,6 +20,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 const ENGINE_FRAME_MS = 2.5;
 
 async function micAllowed(): Promise<boolean> {
+  if (Platform.OS === "ios") return (await requestRecordingPermissionsAsync()).granted;
   if (Platform.OS !== "android") return true;
   return (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)) === PermissionsAndroid.RESULTS.GRANTED;
 }
