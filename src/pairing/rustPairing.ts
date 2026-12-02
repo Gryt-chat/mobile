@@ -14,11 +14,16 @@ import {
   type PairingServer,
 } from "@gryt/crypto";
 
+import type { HistoryProgress } from "@gryt/core";
+
 import type {
   RustEvent,
+  RustHistoryProgress,
   RustPairingEvent,
   RustSession,
 } from "../../modules/rust-core";
+import type { ArchivedMessage } from "../archive/messageArchive";
+import { fromHistoryRecord } from "./historyRecords";
 import { base64Url, base64UrlDecode } from "../identity/encoding";
 import type { OwnerCheck, PhoneApprover, PhoneApproverState } from "./approver";
 import type { PhoneNewDevice, PhoneNewDeviceState } from "./newDevice";
@@ -28,6 +33,12 @@ type LinkEvent = Extract<RustPairingEvent, { type: "link" }>;
 type ApproveEvent = Extract<RustPairingEvent, { type: "approve" }>;
 
 const JOIN_TIMEOUT_MS = 90_000;
+
+/** The core counts messages, not chunks. */
+function progressOf(p: RustHistoryProgress): HistoryProgress {
+  const { messages, total, complete, oldest, truncated, missing, refused } = p;
+  return { messages, total, complete, oldest, truncated, missing, refused, chunks: 0, listed: 0 };
+}
 
 function serversOf(e: LinkEvent): PairingServer[] {
   return (e.servers ?? []).map((s) => ({
@@ -85,11 +96,13 @@ export interface RustNewDeviceOptions {
     tokens: PairingTokens | null,
   ) => Promise<void>;
   deviceOn: (host: string, signal: AbortSignal) => Promise<string | null>;
+  /** Where the other device's message history goes: the archive the DM screens read. */
+  keepHistory: (messages: ArchivedMessage[]) => Promise<void>;
   joinTimeoutMs?: number;
   open: Open;
 }
 
-/** `createPhoneNewDevice`'s link, run by the Rust core. Message history doesn't come across on this path yet. */
+/** `createPhoneNewDevice`'s link, run by the Rust core. */
 export function createRustNewDevice(
   options: RustNewDeviceOptions,
 ): PhoneNewDevice {
@@ -171,17 +184,27 @@ export function createRustNewDevice(
     }
   }
 
+  async function keep(e: Extract<RustPairingEvent, { type: "link_history" }>) {
+    try {
+      const messages = e.records.map(fromHistoryRecord).filter((m): m is ArchivedMessage => m !== null);
+      if (messages.length) await options.keepHistory(messages);
+      session?.send({ type: "link_history_kept", ok: true });
+    } catch (error) {
+      session?.send({ type: "link_history_kept", ok: false, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  let servers = 0;
   const onEvent = (event: RustEvent) => {
     if (event.type === "link_commit") return void commit(event);
+    if (event.type === "link_history") return void keep(event);
+    if (event.type === "link_history_progress") return set({ history: progressOf(event) });
     if (event.type !== "link") return;
     const pairing = linkState(event);
+    if (pairing.phase === "done" && servers > 0 && !state.history) set({ historyLeftBehind: true });
     if (pairing.phase === "joining") {
-      // The other device's history isn't taken on this path, so whatever it had stays there.
-      set({
-        pairing,
-        committed: true,
-        historyLeftBehind: pairing.servers.length > 0,
-      });
+      servers = pairing.servers.length;
+      set({ pairing, committed: true });
       if (!joining) {
         joining = true;
         void join(pairing.servers.map((s) => s.host));
@@ -283,7 +306,7 @@ export interface RustApproverOptions {
   open: Open;
 }
 
-/** `createPhoneApprover`'s link, run by the Rust core. The core adds the device to the DMs it runs; no history is sent. */
+/** `createPhoneApprover`'s link, run by the Rust core. The core adds the device to the DMs it runs and sends their history. */
 export function createRustApprover(
   options: RustApproverOptions,
 ): PhoneApprover {
@@ -311,6 +334,7 @@ export function createRustApprover(
 
   const marked = new Set<string>();
   const onEvent = (event: RustEvent) => {
+    if (event.type === "approve_history") return set({ history: progressOf(event) });
     if (event.type !== "approve") return;
     const { host, device_id: deviceId } = event;
     if (event.phase === "adding" && host && deviceId && !marked.has(`${host}\n${deviceId}`)) {
@@ -318,13 +342,11 @@ export function createRustApprover(
       void options.markLinked(host, deviceId).catch(() => {});
     }
     const pairing = approveState(event, state.pairing);
-    const approved = !["claiming", "waiting", "confirming", "ended"].includes(
-      pairing.phase,
-    );
     set({
       pairing,
       ...(pairing.phase === "ended" ? { approving: false } : {}),
-      ...(approved ? { historyLeftBehind: true } : {}),
+      // Sending without any history progress means no server would hold it.
+      ...(pairing.phase === "sending" || pairing.phase === "done" ? { historyLeftBehind: !state.history } : {}),
     });
     if (pairing.phase === "done" || pairing.phase === "ended") {
       session?.close();
