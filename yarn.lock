@@ -1370,10 +1370,10 @@
     "@gryt/owl" "^0.8.0"
     "@gryt/theme" "^0.13.0"
 
-"@gryt/ui@^0.54.0":
-  version "0.54.0"
-  resolved "https://registry.yarnpkg.com/@gryt/ui/-/ui-0.54.0.tgz#d2b7da130ec15916f7a632dce4aba20f08c011b0"
-  integrity sha512-t/jnTnMRH8xPgjMfi0ReJXxMz31lYMFKTp3YBaZl/Ku4kl6Rq5OpJqackRzpTOEp+UvCLnE4wEX2uxMJxcYZ/g==
+"@gryt/ui@^0.55.1":
+  version "0.55.1"
+  resolved "https://registry.yarnpkg.com/@gryt/ui/-/ui-0.55.1.tgz#2b59bf3f0e88a40e50b264d8b9cff02bfbc50a3f"
+  integrity sha512-4cd8Dg3AfXAfRr6X+m9uP3pKBtz0vam+mclnHExSkOaMr0Y+Eo+Ugq+dBw/sMUw3ofuJ9EFZnOw5R+QhNIszcA==
   dependencies:
     "@base-ui/react" "^1.7.0"
     "@gryt/owl" "^0.8.1"
