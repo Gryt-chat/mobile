@@ -41,7 +41,7 @@ export function IdentityScreen() {
 
   useEffect(() => {
     // Read once so the reveal is instant, but do not show it.
-    void getOrCreateSeed().then((seed) => setWords(seedToWords(seed)));
+    getOrCreateSeed().then((seed) => setWords(seedToWords(seed)), () => setWords(null));
   }, []);
 
   return (

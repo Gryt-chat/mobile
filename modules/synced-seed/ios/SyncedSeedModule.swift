@@ -24,8 +24,12 @@ public class SyncedSeedModule: Module {
       q[kSecReturnData as String] = kCFBooleanTrue
       q[kSecMatchLimit as String] = kSecMatchLimitOne
       var item: CFTypeRef?
-      guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-      return String(data: data, encoding: .utf8)
+      let status = SecItemCopyMatching(q as CFDictionary, &item)
+      if status == errSecItemNotFound { return nil }
+      guard status == errSecSuccess, let data = item as? Data, let text = String(data: data, encoding: .utf8) else {
+        throw ReadFailed(status: status)
+      }
+      return text
     }
 
     AsyncFunction("write") { (value: String) -> Bool in
@@ -42,4 +46,9 @@ public class SyncedSeedModule: Module {
       return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
   }
+}
+
+struct ReadFailed: Error, CustomStringConvertible {
+  let status: OSStatus
+  var description: String { "The keychain couldn't read the synced seed (\(status))." }
 }

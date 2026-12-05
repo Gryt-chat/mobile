@@ -5,12 +5,14 @@ const native = requireOptionalNativeModule<{ read(): Promise<string | null>; wri
   "SyncedSeed",
 );
 
-/** The seed as iCloud Keychain or Block Store holds it, hex. Null when there's none. */
+/** The seed as iCloud Keychain or Block Store holds it, hex. Null when there's none; throws when it couldn't be read. */
 export async function readSyncedSeed(): Promise<string | null> {
-  return (await native?.read().catch(() => null)) ?? null;
+  return (await native?.read()) ?? null;
 }
 
-/** False when it couldn't be kept there, which leaves this device's own copy as the only one. */
+/** False on a build with no synced store. Throws when the write fails, so a restore never leaves the old seed there. */
 export async function writeSyncedSeed(hex: string): Promise<boolean> {
-  return (await native?.write(hex).catch(() => false)) ?? false;
+  if (!native) return false;
+  if (!(await native.write(hex))) throw new Error("Gryt couldn't save your identity to your backup.");
+  return true;
 }
