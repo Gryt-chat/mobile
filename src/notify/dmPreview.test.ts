@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { generateDeviceSignatureKeyPair, sealDmPreview, verifyDmPreviewKey, base64UrlDecode } from "@gryt/crypto";
+import { generateDeviceSignatureKeyPair, sealDmPreview, signDmPreviewKey, verifyDmPreviewKey, base64UrlDecode } from "@gryt/crypto";
 import { describe, expect, it, vi } from "vitest";
 
 const storage = new Map<string, string>();
@@ -27,11 +27,12 @@ const CAP = `p_${"a".repeat(43)}`;
 storage.set("gryt:push", JSON.stringify({ token: "t", caps: { "srv.example": CAP }, issued: { "srv.example": Date.now() }, keys: {} }));
 
 describe("DM lines a sender sealed to this phone (GRYT-2275)", () => {
-  const device = { deviceId: "dev-1", ...generateDeviceSignatureKeyPair() };
+  const keys = generateDeviceSignatureKeyPair();
+  const device = async (publicKey: Uint8Array) => ({ deviceId: "dev-1", sig: signDmPreviewKey(keys.signKey, "dev-1", publicKey) });
 
   it("registers a signed key, opens what's sealed to it, and keeps the one before", async () => {
     const first = await dmPreviewRegistration("srv.example", device);
-    expect(first && verifyDmPreviewKey(device.publicKey, "dev-1", base64UrlDecode(first.dmPreviewKey), first.dmPreviewSig)).toBe(true);
+    expect(first && verifyDmPreviewKey(keys.publicKey, "dev-1", base64UrlDecode(first.dmPreviewKey), first.dmPreviewSig)).toBe(true);
     const tag = await tagOf(CAP);
     const early = sealDmPreview(base64UrlDecode(first!.dmPreviewKey), "dev-1", { t: "Pingy", b: "hei", o: "dm_1" });
 

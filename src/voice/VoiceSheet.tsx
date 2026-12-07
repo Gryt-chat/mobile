@@ -14,7 +14,7 @@ import { AudioRoutePicker } from "./AudioRoutePicker";
 import { useTransportLatency } from "./transportLatency";
 import { useAudioRoute } from "./useAudioRoute";
 import { audioSessionState, presentSystemRoutePicker } from "../../modules/audio-route";
-import { startCallRecorder } from "./callRecorder";
+import { readCallSample, readTransportSample, startCallRecorder } from "./callRecorder";
 import { useSpeaking } from "./speaking";
 import { levelFromAmplitude, levelFromDb, setLevels } from "./SpeakingAvatar";
 import { useMembers } from "../connection/MembersProvider";
@@ -87,26 +87,30 @@ export function VoiceSheet() {
     setVoice,
   } = useShell();
   const jsSfu = useSFU();
-  const sfu = useCoreVoice(useServerConnection().coreVoice ?? null, voice, usePushToTalk()) ?? jsSfu;
+  const coreVoice = useServerConnection().coreVoice ?? null;
+  const sfu = useCoreVoice(coreVoice, voice, usePushToTalk()) ?? jsSfu;
   // A call is hung up; a voice channel is only left (GRYT-1785).
   const inACall = useInACall();
 
   /* A line a second for the bug report while connected, so a call that goes quiet on
    * this phone says which way it stopped (GRYT-1649). */
   const connected = sfu.connectionState === SFUConnectionState.CONNECTED;
+  const core = coreVoice !== null;
   const sfuRef = useRef(sfu);
   sfuRef.current = sfu;
   useEffect(() => {
     if (!connected) return;
     return startCallRecorder(
       async () => {
-        const pc = sfuRef.current.getPeerConnection?.() as { getStats?: () => Promise<Map<string, unknown>> } | null | undefined;
-        return pc?.getStats ? pc.getStats() : null;
+        const now = sfuRef.current;
+        if (core) return readTransportSample(now.getTransportLevels?.() ?? null, now.getTransportLatency?.() ?? null);
+        const pc = now.getPeerConnection?.() as { getStats?: () => Promise<Map<string, unknown>> } | null | undefined;
+        return pc?.getStats ? readCallSample(await pc.getStats()) : null;
       },
       () => audioSessionState(),
-      `${Platform.OS} ${String(Platform.Version)}`,
+      `${Platform.OS} ${String(Platform.Version)}${core ? " rust-core" : ""}`,
     );
-  }, [connected]);
+  }, [connected, core]);
   /* Your own tile wears your own face, and so your own name. It used to say
    * "You", which is a label: everybody's face came out identical. */
   const me = useMe(voiceChannel !== null).name;
@@ -714,8 +718,8 @@ export function VoiceSheet() {
           camera={voice.camera}
           screen={voice.screen}
           screenWaiting={screenShare.waiting}
-          cameraAllowed={mayInRoom("share_video")}
-          screenAllowed={mayInRoom("share_screen")}
+          cameraAllowed={!coreVoice && mayInRoom("share_video")}
+          screenAllowed={!coreVoice && mayInRoom("share_screen")}
           cameraPreset={cameraPreset}
           onCameraPreset={setCameraPreset}
           onSwitchCamera={() => setFacing((f) => (f === "user" ? "environment" : "user"))}

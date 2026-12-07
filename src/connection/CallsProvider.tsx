@@ -68,7 +68,8 @@ export function CallsProvider({
   host: string | null;
   children?: ReactNode;
 }) {
-  const { socket, getAccessToken } = useServerConnection();
+  const { socket, getAccessToken, me } = useServerConnection();
+  const myId = me?.serverUserId;
   const [incoming, setIncoming] = useState<IncomingCall | null>(null);
   const [outgoing, setOutgoing] = useState<IncomingCall | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -99,7 +100,7 @@ export function CallsProvider({
     const withdrawn = (payload: CallWithdrawn) => {
       setIncoming((prev) => afterWithdrawal(prev, payload));
       setOutgoing((prev) => afterWithdrawal(prev, payload));
-      const said = endedMessage(payload);
+      const said = endedMessage(payload, myId);
       if (said) setNotice(said);
     };
 
@@ -125,7 +126,7 @@ export function CallsProvider({
       socket.off("call:error", refused);
       socket.off("voice:call:members", members);
     };
-  }, [socket]);
+  }, [socket, myId]);
 
   /* The server's own clock, kept here as well. Its withdrawal is the real end; this
    * stops a ring sitting on screen when the socket died. */

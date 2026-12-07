@@ -72,6 +72,14 @@ describe("endedMessage", () => {
     expect(endedMessage({ reason: "declined" })).toBe("Call declined");
   });
 
+  it("says nothing to the person who declined it", () => {
+    expect(endedMessage({ reason: "declined", ended_by: "me" }, "me")).toBe(null);
+  });
+
+  it("still tells somebody else that another person declined", () => {
+    expect(endedMessage({ reason: "declined", ended_by: "bob" }, "me")).toBe("Call declined");
+  });
+
   it("says nobody picked up", () => {
     expect(endedMessage({ reason: "timeout" })).toBe("No answer");
   });

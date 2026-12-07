@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 
-import { base64Url, base64UrlDecode, generateDmPreviewKeyPair, openDmPreview, signDmPreviewKey } from "@gryt/crypto";
+import { base64Url, base64UrlDecode, generateDmPreviewKeyPair, openDmPreview } from "@gryt/crypto";
 
 import { shareKeysWithExtension } from "../../modules/push-preview";
 import { openPreview, type Preview } from "./previewOpen";
@@ -72,17 +72,19 @@ const DM_KEYS_KEPT = 2;
  * A fresh DM preview key for this server, signed by this phone's MLS device, for `push:register`.
  * Each check-in makes a new one, so an old key opens little.
  */
-export async function dmPreviewRegistration(host: string, device: { deviceId: string; signKey: Uint8Array }) {
-  const state = await loadState();
-  if (!state.caps[host]) return null;
+export async function dmPreviewRegistration(host: string, sign: (publicKey: Uint8Array) => Promise<{ deviceId: string; sig: string } | null>) {
+  if (!(await loadState()).caps[host]) return null;
   const pair = generateDmPreviewKeyPair();
+  const device = await sign(pair.publicKey);
+  if (!device) return null;
+  const state = await loadState();
   const held = state.dm?.[host];
   const kept = held?.d === device.deviceId ? held.k : [];
   await saveState({ ...state, dm: { ...state.dm, [host]: { d: device.deviceId, k: [base64Url(pair.privateKey), ...kept].slice(0, DM_KEYS_KEPT) } } });
   return {
     mlsDeviceId: device.deviceId,
     dmPreviewKey: base64Url(pair.publicKey),
-    dmPreviewSig: signDmPreviewKey(device.signKey, device.deviceId, pair.publicKey),
+    dmPreviewSig: device.sig,
   };
 }
 

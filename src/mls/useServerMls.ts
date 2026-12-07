@@ -26,6 +26,7 @@ import type { DeviceNotice } from "../pairing/newDeviceNotice";
 import { publishDmKey } from "../connection/publishDmKey";
 import { useServerMlsCapability } from "./capability";
 import { createModeOnlySource } from "./modeOnly";
+import { otherIdentitySource } from "./otherIdentity";
 import { publishMlsSource } from "./registry";
 import {
   authTimeOf,
@@ -38,7 +39,7 @@ import {
 } from "./removedHere";
 import { retireOldDevices } from "./retireDevices";
 import { seenOnMlsFor } from "./seenOnMls";
-import { createMlsSession, type MlsSession, type SessionSocket } from "./session";
+import { createMlsSession, openImportBundle, type MlsSession, type SessionSocket } from "./session";
 import { publishPersonKey } from "./publishPersonKey";
 import { createRustMls, useRustDms } from "./rustMls";
 
@@ -67,30 +68,14 @@ function whenArchiveOpens(): { archive: Promise<LocalArchive>; stop: () => void 
   return { archive, stop: () => stop() };
 }
 
+const fetchUploadFrom = (host: string) => async (fileId: string) => {
+  const resp = await fetch(attachmentUrl(host, fileId));
+  if (!resp.ok) throw new Error(`Upload fetch failed (${resp.status})`);
+  return new Uint8Array(await resp.arrayBuffer());
+};
+
 function ownDevicesCheck(host: string, scope: string, session: MlsSession, onNew?: (notice: DeviceNotice) => void) {
   return { host, scope, list: () => session.ownDevices(), onNew };
-}
-
-/** A phone with its own key: says so on every DM, and sends nothing new on MLS unless it was already in. */
-function otherIdentitySource(base: MlsSession, registered: boolean): MlsSession {
-  const refused = { kind: "refused", reason: "no_own_device" } as const;
-  return {
-    ...base,
-    problems: (conversationId) => {
-      const problems = base.problems(conversationId);
-      return problems.lost ? problems : { ...problems, lost: "other_identity" };
-    },
-    ...(registered
-      ? {}
-      : {
-          modeFor: async (conversationId: string, peer: string) => {
-            const mode = await base.modeFor(conversationId, peer).catch(() => refused);
-            return mode.kind === "sealed-v1" ? mode : refused;
-          },
-          send: () =>
-            Promise.reject(Object.assign(new Error("This phone has its own key here. Link it first."), { code: "other_identity" })),
-        }),
-  };
 }
 
 /** Wiped again on every start while it holds, so a crash between marking and wiping leaves nothing. */
@@ -128,11 +113,12 @@ export function useServerMls({
   ready: boolean;
   serverUserId: string | null;
   getAccessToken: () => Promise<string | null>;
-  /** A live message from somebody else, once archived — for a toast and a sound. */
+  /** A new message from somebody else, once archived: counted, and toasted when `live`. */
   onDelivered?: (message: {
     conversationId: string;
     senderId: string;
     content: Extract<MlsDmContent, { type: "message" }> | null;
+    live: boolean;
   }) => void;
   /** One of your own devices showed up here that this phone didn't link, for a toast (GRYT-1576). */
   onNewOwnDevice?: (notice: DeviceNotice) => void;
@@ -152,24 +138,39 @@ export function useServerMls({
   const rust = useRustDms(host);
   const onDeliveredRef = useRef(onDelivered);
   onDeliveredRef.current = onDelivered;
+  const onNewOwnDeviceRef = useRef(onNewOwnDevice);
+  onNewOwnDeviceRef.current = onNewOwnDevice;
 
   useEffect(() => {
     if (!rust || !serverUserId) return;
+    const storeScope = identityScopeFor(host);
+    const checkMine = () => void checkOwnDevices(ownDevicesCheck(host, storeScope, made, onNewOwnDeviceRef.current));
     const made = createRustMls({
       send: rust.send,
-      storeScope: identityScopeFor(host),
+      storeScope,
       me: serverUserId,
+      capability,
       messages: openLocalArchive().then((archive) => archive.messages),
+      openBundle: (conversationId, content) => openImportBundle(fetchUploadFrom(host), conversationId, content),
+      onOwnDevicesChanged: checkMine,
       onDelivered: (message) => onDeliveredRef.current?.(message),
     });
     const off = rust.listen(made.handle);
+    // As after the TypeScript session's start(): each time the core's driver is up again.
+    const offReady = rust.listen((event) => {
+      if (event.type === "mls_ready") checkMine();
+    });
     publishMlsSource(host, made);
+    // The core decides, from the server's refusal; the app only shows it.
+    const offOther = rust.listen((event) => event.type === "mls_other_identity" && publishMlsSource(host, otherIdentitySource(made, event.registered)));
     return () => {
       off();
-      made.dispose();
+      offReady();
+      offOther();
+      void made.dispose();
       publishMlsSource(host, null);
     };
-  }, [host, rust, serverUserId]);
+  }, [host, rust, serverUserId, capability]);
 
   useEffect(() => {
     if (rust || !socket || !ready || !serverUserId) return;
@@ -213,11 +214,7 @@ export function useServerMls({
         serverUserId,
         capability,
         getAccessToken,
-        fetchUpload: async (fileId) => {
-          const resp = await fetch(attachmentUrl(host, fileId));
-          if (!resp.ok) throw new Error(`Upload fetch failed (${resp.status})`);
-          return new Uint8Array(await resp.arrayBuffer());
-        },
+        fetchUpload: fetchUploadFrom(host),
         messages: archive.messages,
         store: archive.mlsState(storeScope),
         pinStore: peerPinStore,

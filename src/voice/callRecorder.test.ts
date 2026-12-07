@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatSample, readCallSample } from "./callRecorder";
+import { formatSample, readCallSample, readTransportSample } from "./callRecorder";
 
 const report = (stats: Record<string, unknown>[]) => new Map(stats.map((s, i) => [String(i), s]));
 
@@ -41,5 +41,24 @@ describe("formatSample", () => {
       webRTCActive: false,
     });
     expect(line).toContain("ios PlayAndRecord/VoiceChat Speaker webrtc-off");
+  });
+});
+
+describe("readTransportSample", () => {
+  it("turns the core's dB into getStats' levels and sums the hidden frames", () => {
+    const sample = readTransportSample(
+      { users: new Map([["kari", -20], ["bo", -60]]), mic: -40 },
+      { rttByUser: new Map([["kari", 18.4], ["bo", 41.6]]), concealedByUser: new Map([["kari", 3], ["bo", 2]]) },
+    );
+    expect(sample).toMatchObject({ outPackets: null, outLevel: 0.01, inPackets: null, inLevel: 0.1, inConcealed: 5, rttMs: 42 });
+    expect(readTransportSample(null, null)).toEqual({ outPackets: null, outLevel: null, inPackets: null, inLevel: null, inConcealed: null, rttMs: null });
+    expect(readTransportSample({ users: new Map(), mic: -120 }, { rttByUser: new Map(), concealedByUser: new Map() }).inLevel).toBeNull();
+  });
+
+  it("counts hidden frames per sender, so someone leaving doesn't count backwards", () => {
+    const at = (concealed: [string, number][]) =>
+      readTransportSample({ users: new Map(), mic: -40 }, { rttByUser: new Map(), concealedByUser: new Map(concealed) });
+    const line = formatSample(2, at([["kari", 12]]), at([["kari", 10], ["bo", 5]]), null);
+    expect(line).toContain("hid +2");
   });
 });

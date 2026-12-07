@@ -20,7 +20,7 @@ import {
   type MlsStateStore,
   type MlsWelcomeDelivery,
 } from "@gryt/core";
-import { generateMlsKeyPackage, openAttachment, type PeerPinStore } from "@gryt/crypto";
+import { generateMlsKeyPackage, openAttachment, signDmPreviewKey, type PeerPinStore } from "@gryt/crypto";
 
 import type { ArchivedMessage, MessageArchive } from "../archive/messageArchive";
 import { applyMlsContent } from "./applyContent";
@@ -37,6 +37,26 @@ function attachmentIdsOf(content: MlsDmContent): string[] {
   if (content.type === "message" || content.type === "import_bundle") return Object.keys(content.attachments ?? {});
   if (content.type === "import") return content.entries.flatMap((e) => Object.keys(e.attachments ?? {}));
   return [];
+}
+
+/** An import's sealed file, as the `import` it stands for. Null when it can't be fetched or read. */
+export async function openImportBundle(
+  fetchUpload: (fileId: string) => Promise<Uint8Array>,
+  conversationId: string,
+  content: Extract<MlsDmContent, { type: "import_bundle" }>,
+): Promise<Extract<MlsDmContent, { type: "import" }> | null> {
+  const [[fileId, meta]] = Object.entries(content.attachments);
+  for (let attempt = 0; attempt < BUNDLE_TRIES; attempt++) {
+    try {
+      const ciphertext = await fetchUpload(fileId);
+      const entries = readImportBundle(openAttachment({ ciphertext, conversationId, meta }));
+      return entries?.length ? { type: "import", id: content.id, source: content.source, entries } : null;
+    } catch (e) {
+      console.warn("[MLS] An import's file didn't open", attempt, e);
+      await new Promise((r) => setTimeout(r, BUNDLE_RETRY_MS));
+    }
+  }
+  return null;
 }
 
 export interface SessionSocket extends AckSocket {
@@ -78,11 +98,12 @@ export interface MlsSessionOptions {
   newDevice: () => Promise<MlsDeviceRecord>;
   /** Your name here, for the line a DM shows on the other person's phone (GRYT-2275). */
   senderName?: () => string | null;
-  /** A live message from somebody else, once archived. Not a catch-up backlog entry. */
+  /** A new message from somebody else, once archived. `live` is false for one caught up on. */
   onDelivered?: (message: {
     conversationId: string;
     senderId: string;
     content: Extract<MlsDmContent, { type: "message" }> | null;
+    live: boolean;
   }) => void;
   /** The server removed this phone here. The driver has stopped; the caller wipes and gates. */
   onDeviceRemoved?: () => void;
@@ -105,8 +126,8 @@ export interface MlsSession {
   problems(conversationId: string): ConversationProblems;
   /** Your devices on this server, named from their certificates where a group shows them. */
   ownDevices(): Promise<MlsOwnDevice[]>;
-  /** This phone's MLS device here, for signing its DM preview key (GRYT-2275). */
-  thisDevice(): Promise<{ deviceId: string; signKey: Uint8Array } | null>;
+  /** This phone's push DM preview key, signed with its MLS device here (GRYT-2275). Null without a device. */
+  signDmPreview(publicKey: Uint8Array): Promise<{ deviceId: string; sig: string } | null>;
   diagnose(conversationId: string): Promise<MlsDmDiagnostics>;
   /** Sends are held until the server is back, for a "Waiting for the server" label. */
   waiting(): boolean;
@@ -208,19 +229,20 @@ export function createMlsSession(options: MlsSessionOptions): MlsSession {
 
   async function received(m: MlsDecryptedMessage): Promise<void> {
     const content = readMlsDmContent(m.plaintext);
-    // A catch-up entry was never in `pushed`, and a device's own message never notifies it.
-    const deliver = pushed.delete(`${m.conversationId}:${m.seq}`) && m.senderServerUserId !== self;
+    // A catch-up entry was never in `pushed`, and a device's own message is never delivered to it.
+    const live = pushed.delete(`${m.conversationId}:${m.seq}`);
+    const mine = m.senderServerUserId === self;
     // Something a newer app sent, a new kind of content: skipped, not counted as broken.
     if (content === "newer") return;
     if (!content) {
       setProblems(m.conversationId, { undecryptable: (problems.get(m.conversationId)?.undecryptable ?? 0) + 1 });
-      if (deliver) options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content: null });
+      if (live && !mine) options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content: null, live });
       return;
     }
     await apply(m.conversationId, m.senderServerUserId, m.senderDeviceId, content, Date.parse(m.createdAt) || Date.now());
     await archived(m.conversationId, content.id, m.seq, m.epoch);
-    if (deliver && content.type === "message") {
-      options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content });
+    if (!mine && content.type === "message") {
+      options.onDelivered?.({ conversationId: m.conversationId, senderId: m.senderServerUserId, content, live });
     }
     if (++handled % YIELD_EVERY === 0) await new Promise((resolve) => setTimeout(resolve, 0));
   }
@@ -238,21 +260,7 @@ export function createMlsSession(options: MlsSessionOptions): MlsSession {
   }
 
 
-  /** An import's sealed file, as the `import` it stands for. Null when it can't be fetched or read. */
-  async function openBundle(conversationId: string, content: Extract<MlsDmContent, { type: "import_bundle" }>): Promise<Extract<MlsDmContent, { type: "import" }> | null> {
-    const [[fileId, meta]] = Object.entries(content.attachments);
-    for (let attempt = 0; attempt < BUNDLE_TRIES; attempt++) {
-      try {
-        const ciphertext = await options.fetchUpload(fileId);
-        const entries = readImportBundle(openAttachment({ ciphertext, conversationId, meta }));
-        return entries?.length ? { type: "import", id: content.id, source: content.source, entries } : null;
-      } catch (e) {
-        console.warn("[MLS] An import's file didn't open", attempt, e);
-        await new Promise((r) => setTimeout(r, BUNDLE_RETRY_MS));
-      }
-    }
-    return null;
-  }
+  const openBundle = (conversationId: string, content: Extract<MlsDmContent, { type: "import_bundle" }>) => openImportBundle(options.fetchUpload, conversationId, content);
 
   const apply = async (conversationId: string, senderId: string, senderDeviceId: string | undefined, content: MlsDmContent, at: number) => {
     const opened = content.type === "import_bundle" ? await openBundle(conversationId, content) : content;
@@ -362,7 +370,10 @@ export function createMlsSession(options: MlsSessionOptions): MlsSession {
     capability: options.capability,
     start,
     modeFor: (conversationId, peer) => driver.modeFor(conversationId, peer),
-    thisDevice: () => store.loadDevice(),
+    signDmPreview: async (publicKey) => {
+      const device = await store.loadDevice();
+      return device && { deviceId: device.deviceId, sig: signDmPreviewKey(device.signKey, device.deviceId, publicKey) };
+    },
 
     send(conversationId, peer, content) {
       if (disposed) return Promise.reject(new Error("This connection has closed."));

@@ -41,7 +41,7 @@ export function abilitiesFor(
   return {
     canReply: acknowledged && !isSystem && may("send_messages"),
     canReact: acknowledged && !isSystem && may("add_reactions"),
-    canEdit: acknowledged && mine && !isSystem && hasText && may("edit_own_messages"),
+    canEdit: acknowledged && mine && !isSystem && hasText && !message.sealed && may("edit_own_messages"),
     canDelete: acknowledged && mine && !isSystem && may("delete_own_messages"),
     canCopy: hasText,
     canReport: acknowledged && !mine && !isSystem && may("report_messages"),

@@ -83,9 +83,8 @@ export function usePushRegistration(p: {
       const capability = await capabilityFor(host, token);
       if (cancelled || !capability) return;
       const previewKey = await previewKeyFor(host);
-      const device = dmText && session ? await session.thisDevice().catch(() => null) : null;
       if (!dmText) await forgetDmPreview(host);
-      const dm = device ? await dmPreviewRegistration(host, device) : null;
+      const dm = dmText && session ? await dmPreviewRegistration(host, (key) => session.signDmPreview(key)).catch(() => null) : null;
       if (cancelled) return;
       // An older server has no handler and never answers, which is fine.
       // The server pushes every message where it's All, and @everyone unless suppressed, as the desktop notifies (GRYT-1696).

@@ -40,7 +40,7 @@ export function sessionOn(host: string): MlsSession | null {
 /** The live session on `host`, read now rather than subscribed, for adding a linked device. */
 export function sessionAddingDevicesOn(host: string): Pick<MlsSession, "addOwnDevice" | "groupPositions"> | undefined {
   const source = sessions.get(host);
-  return source && "addOwnDevice" in source ? (source as MlsSession) : undefined;
+  return source && "addOwnDevice" in source && !("rustCore" in source) ? (source as MlsSession) : undefined;
 }
 
 export function useMlsSource(host: string | null | undefined): MlsSource | null {
