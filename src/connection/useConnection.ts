@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
+import { BackupUnreachableError } from "../identity/seed";
 import { createClientNonce, evaluateServerProof } from "../identity/serverProof";
 import { getRememberedScheme, getServerWsBase, type Scheme } from "../servers/address";
 import { fetchServerInfo } from "../servers/info";
@@ -350,6 +351,7 @@ export function useConnection(
         socket.emit("server:details");
         established = true;
       } catch (err) {
+        if (err instanceof BackupUnreachableError) void import("../identity/backupUnreachable").then((m) => m.askAboutBackup(() => reconnectRef.current()));
         const code = err instanceof JoinError ? err.code : "unknown";
         set({
           status: "error",
