@@ -38,7 +38,7 @@ vi.mock("./seed", () => ({
 }));
 
 const { deriveLocalKeyPair } = await import("./keys");
-const { dmKeyBindingFor, dmKeyPairFor, forgetOwnMemberIds, ownDmPublicKey } = await import("./dmKeys");
+const { dmKeyBindingFor, dmKeyPairFor, expectAccountMemberIds, expectClaimedMemberId, forgetOwnMemberIds, ownDmPublicKey } = await import("./dmKeys");
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 
@@ -129,6 +129,19 @@ describe("the binding with proof of possession (GRYT-2692)", () => {
     } finally {
       current.seed = null;
     }
+  });
+
+  it("moves the id once after this phone's own claim, signed with prev, or its own sign-in", async () => {
+    storage.clear();
+    await dmKeyBindingFor(DM_SCOPE, "guest_a");
+    await expectClaimedMemberId(DM_SCOPE);
+    const moved = await verifyDmKeyBinding(await dmKeyBindingFor(DM_SCOPE, "account_a"), asIdentityScope(DM_SCOPE), "account_a");
+    expect(moved.prev).toBe("guest_a");
+    await expect(dmKeyBindingFor(DM_SCOPE, "phantom")).rejects.toThrow(/different member than before/);
+
+    await expectAccountMemberIds();
+    const declined = await verifyDmKeyBinding(await dmKeyBindingFor(DM_SCOPE, "account_b"), asIdentityScope(DM_SCOPE), "account_b");
+    expect(declined.prev).toBeUndefined();
   });
 
   it("doesn't forget the id on a join the server says merged a guest", () => {

@@ -5,7 +5,7 @@ import {
   jwkThumbprint,
   signDmKeyBinding,
 } from "@gryt/crypto";
-import { OWN_MEMBER_IDS_KEY, ownMemberIdFor, type OwnMemberIdStore } from "@gryt/core";
+import { noteAccountSignIn, noteGuestClaim, OWN_MEMBER_IDS_KEY, type OwnMemberId, ownMemberIdFor, type OwnMemberIdStore } from "@gryt/core";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { p256 } from "@noble/curves/nist.js";
 
@@ -25,11 +25,25 @@ const ownMemberIds: OwnMemberIdStore = {
 };
 
 /** The id a binding's `sub` names. Throws `OwnMemberIdChanged` when the token names somebody new for this key. */
-export async function memberIdToSign(dmScope: string, seed: Uint8Array, fromToken: string | undefined): Promise<string | undefined> {
+export async function memberIdToSign(dmScope: string, seed: Uint8Array, fromToken: string | undefined): Promise<OwnMemberId | undefined> {
   if (!fromToken) return undefined;
   const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
   return ownMemberIdFor(ownMemberIds, dmScope, jwkThumbprint(identity.publicJwk), fromToken);
 }
+
+/** Signing in to an account: each server's id may change once on its next connect (GRYT-2689). */
+export function expectAccountMemberIds(): Promise<void> {
+  return noteAccountSignIn(ownMemberIds);
+}
+
+/** This phone sent a guest claim on `dmScope`: the id there may move once, signed as a move. */
+export function expectClaimedMemberId(dmScope: string): Promise<void> {
+  return noteGuestClaim(ownMemberIds, dmScope);
+}
+
+/** The cache name for a binding: one per id, and per move it was signed with. */
+export const bindingCacheKind = (kind: string, member: OwnMemberId | undefined) =>
+  member ? `${kind} ${member.id}${member.prev === undefined ? "" : ` ${member.prev}`}` : kind;
 
 /** On sign-out: the next account starts afresh everywhere. */
 export function forgetOwnMemberIds(): Promise<void> {
@@ -54,8 +68,8 @@ export async function ownDmPublicKey(dmScope: string): Promise<Uint8Array> {
  */
 export async function dmKeyBindingFor(dmScope: string, fromToken?: string): Promise<string> {
   const seed = await getOrCreateSeed();
-  const serverUserId = await memberIdToSign(dmScope, seed, fromToken);
-  return publicFromSeed(serverUserId ? `dmKeyBinding ${serverUserId}` : "dmKeyBinding", seed, dmScope, async () => {
+  const member = await memberIdToSign(dmScope, seed, fromToken);
+  return publicFromSeed(bindingCacheKind("dmKeyBinding", member), seed, dmScope, async () => {
     const scope = asIdentityScope(dmScope);
     const { publicKey, privateKey } = await dmKeyPairFor(dmScope);
     const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
@@ -65,7 +79,7 @@ export async function dmKeyBindingFor(dmScope: string, fromToken?: string): Prom
       identityPrivateKey: async (bytes) =>
         p256.sign(bytes, identity.privateKey, { prehash: true }),
       identityPublicJwk: identity.publicJwk,
-      ...(serverUserId ? { serverUserId, dmPrivateKey: privateKey } : {}),
+      ...(member ? { serverUserId: member.id, previousServerUserId: member.prev, dmPrivateKey: privateKey } : {}),
     });
   });
 }

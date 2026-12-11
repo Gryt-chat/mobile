@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { msUntilRefresh, shouldRefresh } from "../connection/expiry";
 import { clearCertificate } from "./store";
-import { forgetOwnMemberIds } from "../identity/dmKeys";
+import { expectAccountMemberIds, forgetOwnMemberIds } from "../identity/dmKeys";
 import { accountConfig, discovery, discoveryFor, loadAuthOverride } from "./config";
 import { profileFrom, type AccountProfile } from "./profile";
 import {
@@ -212,6 +212,7 @@ export function useAccount(): Account {
         idToken: exchanged.idToken,
       };
       await writeAccountTokens(next);
+      await expectAccountMemberIds();
       await clearPendingSignIn();
       adopt(next);
       scheduleRefresh(next.accessToken);
@@ -257,6 +258,7 @@ export function useAccount(): Account {
           idToken: exchanged.idToken,
         };
         await writeAccountTokens(next);
+        await expectAccountMemberIds();
         await clearPendingSignIn();
         adopt(next);
         scheduleRefresh(next.accessToken);
@@ -307,6 +309,7 @@ export function useAccount(): Account {
       // A certificate from before names whichever account was here, if any.
       await clearCertificate();
       await writeAccountTokens(next);
+      await expectAccountMemberIds();
       adopt(next);
       scheduleRefresh(next.accessToken);
     },
