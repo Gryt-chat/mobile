@@ -48,6 +48,13 @@ describe("sealingNotice", () => {
         nameFor,
       ),
     ).toBe("Not encrypted: Ada's key did not check out.");
+
+    expect(
+      sealingNotice(
+        { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "conflict" }] },
+        nameFor,
+      ),
+    ).toBe("Not encrypted: another member here claims Ada's key too.");
   });
 
   it("says when it's this device with no key, not somebody else (GRYT-2695)", () => {
