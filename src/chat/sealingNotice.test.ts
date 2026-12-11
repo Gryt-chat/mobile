@@ -54,7 +54,14 @@ describe("sealingNotice", () => {
         { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "conflict" }] },
         nameFor,
       ),
-    ).toBe("Not encrypted: another member here claims Ada's key too.");
+    ).toBe("Not encrypted: Ada and another member here have the same key, so neither can be used.");
+
+    expect(
+      sealingNotice(
+        { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "claimed" }] },
+        nameFor,
+      ),
+    ).toBe("Not encrypted: Ada is claiming another member's key, and messages stay with whoever had it first.");
   });
 
   it("says when it's this device with no key, not somebody else (GRYT-2695)", () => {
