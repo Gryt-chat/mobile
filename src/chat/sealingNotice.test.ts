@@ -1,7 +1,7 @@
 import type { SealDecision } from "@gryt/crypto";
 import { describe, expect, it } from "vitest";
 
-import { sealingNotice } from "./sealingNotice";
+import { sealingNotice, sealPending } from "./sealingNotice";
 
 /**
  * The one line that says a message is going out in the open. Everything it can get wrong
@@ -48,6 +48,26 @@ describe("sealingNotice", () => {
         nameFor,
       ),
     ).toBe("Not encrypted: Ada's key did not check out.");
+
+    expect(
+      sealingNotice(
+        { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "conflict" }] },
+        nameFor,
+      ),
+    ).toBe("Not encrypted: Ada and another member here have the same key, so neither can be used.");
+
+    expect(
+      sealingNotice(
+        { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "claimed" }] },
+        nameFor,
+      ),
+    ).toBe("Not encrypted: another member here had Ada's key first, so messages stay with them.");
+  });
+
+  it("says when it's this device with no key, not somebody else (GRYT-2695)", () => {
+    expect(
+      sealingNotice({ kind: "plaintext", blockedBy: [{ memberId: "", reason: "own-key" }] }, nameFor),
+    ).toBe("Not encrypted: this device has no DM key yet.");
   });
 
   it("does not guess at a cause", () => {
@@ -99,5 +119,17 @@ describe("sealingNotice", () => {
         nameFor,
       ),
     ).toBe("Not encrypted: somebody in this conversation has not published a key.");
+  });
+});
+
+describe("holding a DM send while this phone's key or id loads (GRYT-2689)", () => {
+  const dm = [{ server_user_id: "u2" }];
+  it("holds until both are known, and never for a channel", () => {
+    expect(sealPending(dm, undefined, "u1")).toBe(true);
+    expect(sealPending(dm, { publicKey: new Uint8Array(32) }, null)).toBe(true);
+    expect(sealPending(dm, { publicKey: new Uint8Array(32) }, "u1")).toBe(false);
+    // No key at all is not loading: the notice names this device and the send goes on.
+    expect(sealPending(dm, null, "u1")).toBe(false);
+    expect(sealPending(null, undefined, null)).toBe(false);
   });
 });

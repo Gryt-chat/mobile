@@ -14,16 +14,24 @@ export function sealingNotice(
   if (decision.blockedBy.length === 0) return null;
 
   const parts = decision.blockedBy.map((blocked) => {
+    if (blocked.reason === "own-key") return "this device has no DM key yet";
     const who = nameFor(blocked.memberId) ?? "somebody in this conversation";
 
     // "Changed" is deliberately not "somebody swapped their key": a restored seed and a
     // substituted key look identical from here, and only one is anybody's doing.
     if (blocked.reason === "changed") return `${who}'s key changed`;
     if (blocked.reason === "unusable") return `${who}'s key did not check out`;
+    if (blocked.reason === "claimed") return `another member here had ${who}'s key first, so messages stay with them`;
+    if (blocked.reason === "conflict") return `${who} and another member here have the same key, so neither can be used`;
     // `no-key`, and anything the package adds later. A reason nobody has written a
     // sentence for still has to produce one, or the notice stops being drawn.
     return `${who} has not published a key`;
   });
 
   return `Not encrypted: ${parts.join(", ")}.`;
+}
+
+/** A DM whose own key or member id isn't known yet. Sending then would skip the seal and the ask, so it waits. */
+export function sealPending(members: readonly object[] | null, keys: object | null | undefined, myServerUserId: string | null | undefined): boolean {
+  return members !== null && (keys === undefined || !myServerUserId);
 }

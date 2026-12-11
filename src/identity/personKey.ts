@@ -8,6 +8,7 @@ import type { MlsDeviceRecord } from "@gryt/core";
 import { p256 } from "@noble/curves/nist.js";
 
 import { fromSeed, publicFromSeed } from "./derived";
+import { bindingCacheKind, memberIdToSign } from "./dmKeys";
 import { base64Url, base64UrlDecode } from "./encoding";
 import { deriveLocalKeyPair } from "./keys";
 import { getOrCreateSeed } from "./seed";
@@ -25,17 +26,27 @@ export async function ownPersonPublicKey(dmScope: string): Promise<Uint8Array> {
   );
 }
 
-/** Signed with **`prehash: true`**, for the same reason as `dmKeyBindingFor`. */
-export async function personKeyBindingFor(dmScope: string): Promise<string> {
+/**
+ * Signed with **`prehash: true`**, for the same reason as `dmKeyBindingFor`. With `serverUserId`, the
+ * person key proves it's this member's (GRYT-2689); the cache is per id, so a rejoin re-signs.
+ */
+export async function personKeyBindingFor(dmScope: string, fromToken?: string): Promise<string> {
   const seed = await getOrCreateSeed();
-  return publicFromSeed("personKeyBinding", seed, dmScope, async () => {
+  const member = await memberIdToSign(dmScope, seed, fromToken);
+  return publicFromSeed(bindingCacheKind("personKeyBinding", member), seed, dmScope, async () => {
     const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
-    return signPersonKeyBinding({
-      personPublicKey: await ownPersonPublicKey(dmScope),
-      scope: asIdentityScope(dmScope),
-      identityPrivateKey: async (bytes) => p256.sign(bytes, identity.privateKey, { prehash: true }),
-      identityPublicJwk: identity.publicJwk,
-    });
+    const person = derivePersonKeyPair(seed, asIdentityScope(dmScope));
+    try {
+      return await signPersonKeyBinding({
+        personPublicKey: person.publicKey,
+        scope: asIdentityScope(dmScope),
+        identityPrivateKey: async (bytes) => p256.sign(bytes, identity.privateKey, { prehash: true }),
+        identityPublicJwk: identity.publicJwk,
+        ...(member ? { serverUserId: member.id, previousServerUserId: member.prev, personPrivateKey: person.privateKey } : {}),
+      });
+    } finally {
+      person.privateKey.fill(0);
+    }
   });
 }
 

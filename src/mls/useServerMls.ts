@@ -23,7 +23,7 @@ import { identityScopeFor } from "../identity/scope";
 import { noteArchived } from "../pairing/activeApprover";
 import { checkOwnDevices } from "../pairing/deviceNotices";
 import type { DeviceNotice } from "../pairing/newDeviceNotice";
-import { publishDmKey } from "../connection/publishDmKey";
+import { publishDmKey, sayIfIdRefused } from "../connection/publishDmKey";
 import { useServerMlsCapability } from "./capability";
 import { createModeOnlySource } from "./modeOnly";
 import { otherIdentitySource } from "./otherIdentity";
@@ -283,7 +283,7 @@ export function useServerMls({
       if (!live) return;
       const archive = await openLocalArchive();
       // This phone has the account key, so the server takes it from us directly, with no notice.
-      if (otherIdentity && (await publishDmKey(socket, host, { asAccount: true }))) otherIdentity = false;
+      if (otherIdentity && (await publishDmKey(socket, host, { asAccount: true, serverUserId }))) otherIdentity = false;
       if (otherIdentity) {
         // Registered before this rule: it keeps the DMs it's in. Never registered: it waits to be linked.
         const registered = (await archive.mlsState(session.storeScope).loadDevice()) !== null;
@@ -291,7 +291,12 @@ export function useServerMls({
         if (!registered) return;
       } else {
         publishMlsSource(host, session);
-        await publishPersonKey(socket, accessToken, await personKeyBindingFor(dmScope));
+        // An id this phone won't sign for stops the publish, never the session: DMs still open.
+        const binding = await personKeyBindingFor(dmScope, serverUserId).catch((e: unknown) => {
+          if (sayIfIdRefused(host, e)) return null;
+          throw e;
+        });
+        if (binding) await publishPersonKey(socket, accessToken, binding);
       }
       // Never holds up the start: a device left behind is tried again on the next connect.
       await retireOldDevices(session, archive).catch((e: unknown) => console.warn("[MLS] Retiring old devices failed:", e));

@@ -20,7 +20,8 @@ import { watchFriendTraffic } from "./friendList";
 import { friendBookFor, friendGateFor, friendsLoaded, persistFriendBook } from "./friendsStore";
 import { getAccountCertificate } from "../account/store";
 import { JoinError, joinServer, type AccountCertificate } from "./join";
-import { getPin, savePin } from "./pins";
+import { dmScopeFor, getPin, savePin } from "./pins";
+import { expectClaimedMemberId } from "../identity/dmKeys";
 import { identityScopeFor } from "../identity/scope";
 import { rememberAccountServer } from "../account/accountServers";
 import { rememberGuestScope } from "../identity/guestHistory";
@@ -321,6 +322,7 @@ export function useConnection(
          * is in storage. **Only this path spends it** (GRYT-845). */
         const inviteCode = await readInviteCode(host);
 
+        let claimSent = false;
         const joined = await joinServer(socket, host, {
           nickname: nicknameRef.current,
           accountCertificate,
@@ -330,6 +332,8 @@ export function useConnection(
           /* A guest join is what makes this device able to claim something here
            * later, recorded locally because asking the server tells it. */
           onIdentityUsed: (tier) => {
+            // The join signs a claim link exactly when it answers as the account with a yes.
+            claimSent = tier === "account" && claimPriorMembership;
             if (tier === "local") void rememberGuestScope(scope);
             /* A membership made with the account belongs to the account, and
              * this is the only moment anything knows which kind it was. */
@@ -337,6 +341,8 @@ export function useConnection(
           },
         });
         if (cancelled) return;
+        // This phone asked to carry the guest over, so the id here may move once, signed as a move.
+        if (claimSent) await expectClaimedMemberId(await dmScopeFor(host));
 
         await writeTokens(host, {
           accessToken: joined.accessToken,
@@ -540,7 +546,7 @@ export function useConnection(
        */
       if (!dmKeyPublished) {
         dmKeyPublished = true;
-        void publishDmKey(socket, host);
+        void publishDmKey(socket, host, { serverUserId: selfId });
       }
     });
 
