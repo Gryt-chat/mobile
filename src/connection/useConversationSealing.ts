@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { dmKeyPairFor } from "../identity/dmKeys";
 import { useMembers } from "./MembersProvider";
 import { dmScopeFor } from "./pins";
+import { sealPending } from "../chat/sealingNotice";
 
 /**
  * Whether the conversation on screen can be encrypted, and doing it. The same three
@@ -49,6 +50,8 @@ export interface ConversationSealing {
    * not open. `attachments` comes back here rather than behind a second call.
    */
   open: (sealed: string) => Promise<OpenedMessage | null>;
+  /** A DM whose own key or member id is still loading: hold the send. */
+  pending: boolean;
 }
 
 export function useConversationSealing({
@@ -100,7 +103,7 @@ export function useConversationSealing({
     // A channel, or a conversation this client does not know yet. Neither is
     // sealable and neither is anybody's fault, so `blockedBy` stays empty.
     if (!members) return { kind: "plaintext", blockedBy: [] };
-    // Still loading our own key or id: not a reason to stop a send yet.
+    // Still loading our own key or id: `pending` holds the send meanwhile.
     if (keys === undefined || !myServerUserId) return { kind: "plaintext", blockedBy: [] };
 
     return decideSealing({
@@ -161,5 +164,5 @@ export function useConversationSealing({
     [keys, conversationId, myServerUserId],
   );
 
-  return { decision, seal, sealFile, openFile, open };
+  return { decision, seal, sealFile, openFile, open, pending: sealPending(members, keys, myServerUserId) };
 }

@@ -378,6 +378,11 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
     : null;
 
   const toast = useToast();
+  const beforeSend = async (): Promise<boolean> => {
+    if (onMls || !sealing.pending) return true;
+    toast.show({ title: "This conversation is still loading. Try again in a moment." });
+    return false;
+  };
   useEffect(() => {
     if (!socket || !focused) return;
     const onPlanMode = (data: { error?: string }) => {
@@ -1025,6 +1030,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
         onPost={(poll) => void postPoll(poll)}
       />
       <Composer
+        beforeSend={beforeSend}
         channel={title}
         isDirect={isDirect}
         channelId={id ?? ""}
@@ -2521,6 +2527,7 @@ export function Composer({
   getAccessToken,
   sealFile,
   onSend,
+  beforeSend,
   onType,
   onStopTyping,
   enabled,
@@ -2568,6 +2575,8 @@ export function Composer({
       keys?: Record<string, SealedAttachmentKey> | null;
     } | null,
   ) => void;
+  /** False holds the message back, with the draft left where it is. */
+  beforeSend?: () => Promise<boolean>;
   /** Every change to the field. Throttled by the hook, not here. */
   onType: () => void;
   /** Anything that ends the message: sending, blurring, giving up. */
@@ -2815,6 +2824,7 @@ export function Composer({
     if (!body && staged.length === 0) return;
     const ask = !editing && mentionable.includes("everyone") ? massMentionPrompt(body, everyone, me?.serverUserId ?? null) : null;
     if (ask && !(await confirm({ ...ask, confirm: "Send and notify", destructive: false }))) return;
+    if (!editing && beforeSend && !(await beforeSend())) return;
 
     // Until this phone has agreed to the terms, the draft and its files stay put while it asks.
     termsGate.postAfterAgreeing(() => {
