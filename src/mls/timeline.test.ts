@@ -141,7 +141,7 @@ describe("applyMlsContent", () => {
       remove: async (_s: string, _c: string, id: string) => void rows.delete(id),
     };
   }
-  const base = { scope: "s", conversationId: "dm_1", at: 1000 };
+  const base = { scope: "s", conversationId: "dm_1", self: "me", at: 1000 };
 
   it("files an import under whoever sent it, tagged, never overwriting, and drops future dates (GRYT-1965)", async () => {
     const db = memory();
@@ -186,6 +186,22 @@ describe("applyMlsContent", () => {
     expect(db.rows.get("old")).toMatchObject({ senderId: "kari", sharedBy: "sable", text: "gammel" });
     expect(db.rows.get("mine")?.text).toBe("min versjon");
     expect(archivedRow(db.rows.get("old")!, (id) => ({ sable: "Sable" })[id]).shared_by).toBe("Sable");
+  });
+
+  it("never edits or deletes a shared copy, and lets the real message take its id (GRYT-2684)", async () => {
+    const db = memory();
+    const history = (entries: { id: string; senderId: string; sentAt: number; text: string }[]) =>
+      applyMlsContent(db, { ...base, senderId: "sable", content: { type: "history", id: "h1", entries } });
+    await history([
+      { id: "claimed", senderId: "sable", sentAt: 10, text: "hers?" },
+      { id: "squat", senderId: "sable", sentAt: 5, text: "not hers" },
+    ]);
+    await applyMlsContent(db, { ...base, senderId: "sable", content: { type: "edit", id: "claimed", text: "edited" } });
+    await applyMlsContent(db, { ...base, senderId: "sable", content: { type: "delete", id: "claimed" } });
+    expect(db.rows.get("claimed")).toMatchObject({ text: "hers?", sharedBy: "sable" });
+    await applyMlsContent(db, { ...base, at: 3000, senderId: "kari", content: { type: "message", id: "squat", text: "the real one" } });
+    expect(db.rows.get("squat")).toEqual(expect.objectContaining({ senderId: "kari", text: "the real one", sentAt: 3000 }));
+    expect(db.rows.get("squat")?.sharedBy).toBeUndefined();
   });
 
   it("stores, edits and deletes a message from its sender", async () => {

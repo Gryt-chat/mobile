@@ -106,7 +106,7 @@ export function createRustMls({
   const apply = async (conversationId: string, senderId: string, senderDeviceId: string | undefined, content: MlsDmContent, at: number) => {
     const opened = content.type === "import_bundle" ? await openBundle(conversationId, content) : content;
     if (!opened) return unreadable(conversationId);
-    await applyMlsContent(await messages, { scope: storeScope, conversationId, senderId, senderDeviceId, content: opened, at });
+    await applyMlsContent(await messages, { scope: storeScope, conversationId, senderId, senderDeviceId, self: me, content: opened, at });
     changed(conversationId);
   };
   const keep = (conversationId: string, senderId: string, senderDeviceId: string | undefined, wire: RustDmContent, at: number) => {
