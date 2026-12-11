@@ -1,4 +1,5 @@
 import { verifyDmKeyBinding, asIdentityScope } from "@gryt/crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -37,7 +38,7 @@ vi.mock("./seed", () => ({
 }));
 
 const { deriveLocalKeyPair } = await import("./keys");
-const { dmKeyBindingFor, dmKeyPairFor, forgetOwnMemberIdOn, forgetOwnMemberIds, ownDmPublicKey } = await import("./dmKeys");
+const { dmKeyBindingFor, dmKeyPairFor, forgetOwnMemberIds, ownDmPublicKey } = await import("./dmKeys");
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 
@@ -114,11 +115,10 @@ describe("the binding with proof of possession (GRYT-2692)", () => {
     await expect(dmKeyBindingFor(DM_SCOPE, "user_b")).rejects.toThrow(/different member than before/);
   });
 
-  it("signs for a new id after a guest merge or a sign-out, and with a new seed", async () => {
+  it("signs for a new id after a sign-out, and with a new seed", async () => {
     storage.clear();
     await dmKeyBindingFor(DM_SCOPE, "guest_a");
-    await forgetOwnMemberIdOn(DM_SCOPE);
-    await expect(dmKeyBindingFor(DM_SCOPE, "account_a")).resolves.toBeTruthy();
+    await expect(dmKeyBindingFor(DM_SCOPE, "account_a")).rejects.toThrow(/different member than before/);
     await forgetOwnMemberIds();
     await expect(dmKeyBindingFor(DM_SCOPE, "account_b")).resolves.toBeTruthy();
 
@@ -129,5 +129,11 @@ describe("the binding with proof of possession (GRYT-2692)", () => {
     } finally {
       current.seed = null;
     }
+  });
+
+  it("doesn't forget the id on a join the server says merged a guest", () => {
+    // The server writes `identityClaim`, so trusting it would let a host reset the id once.
+    const join = readFileSync(new URL("../connection/useConnection.ts", import.meta.url), "utf8");
+    expect(join).not.toMatch(/forgetOwnMemberId|OWN_MEMBER_IDS_KEY|ownMemberIds/);
   });
 });

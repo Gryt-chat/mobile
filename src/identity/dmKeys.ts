@@ -5,7 +5,7 @@ import {
   jwkThumbprint,
   signDmKeyBinding,
 } from "@gryt/crypto";
-import { forgetOwnMemberId, OWN_MEMBER_IDS_KEY, ownMemberIdFor, type OwnMemberIdStore } from "@gryt/core";
+import { OWN_MEMBER_IDS_KEY, ownMemberIdFor, type OwnMemberIdStore } from "@gryt/core";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { p256 } from "@noble/curves/nist.js";
 
@@ -29,11 +29,6 @@ export async function memberIdToSign(dmScope: string, seed: Uint8Array, fromToke
   if (!fromToken) return undefined;
   const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
   return ownMemberIdFor(ownMemberIds, dmScope, jwkThumbprint(identity.publicJwk), fromToken);
-}
-
-/** After a guest merges into an account here, the id this device signs for moves with it. */
-export function forgetOwnMemberIdOn(dmScope: string): Promise<void> {
-  return forgetOwnMemberId(ownMemberIds, dmScope);
 }
 
 /** On sign-out: the next account starts afresh everywhere. */

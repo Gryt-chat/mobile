@@ -20,8 +20,7 @@ import { watchFriendTraffic } from "./friendList";
 import { friendBookFor, friendGateFor, friendsLoaded, persistFriendBook } from "./friendsStore";
 import { getAccountCertificate } from "../account/store";
 import { JoinError, joinServer, type AccountCertificate } from "./join";
-import { dmScopeFor, getPin, savePin } from "./pins";
-import { forgetOwnMemberIdOn } from "../identity/dmKeys";
+import { getPin, savePin } from "./pins";
 import { identityScopeFor } from "../identity/scope";
 import { rememberAccountServer } from "../account/accountServers";
 import { rememberGuestScope } from "../identity/guestHistory";
@@ -338,8 +337,6 @@ export function useConnection(
           },
         });
         if (cancelled) return;
-        // A merged guest is a different member now, so the id it signed its keys for goes before the publish.
-        if (joined.identityClaim === "merged") await forgetOwnMemberIdOn(await dmScopeFor(host));
 
         await writeTokens(host, {
           accessToken: joined.accessToken,
