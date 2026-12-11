@@ -23,7 +23,7 @@ import { identityScopeFor } from "../identity/scope";
 import { noteArchived } from "../pairing/activeApprover";
 import { checkOwnDevices } from "../pairing/deviceNotices";
 import type { DeviceNotice } from "../pairing/newDeviceNotice";
-import { publishDmKey } from "../connection/publishDmKey";
+import { publishDmKey, sayIfIdRefused } from "../connection/publishDmKey";
 import { useServerMlsCapability } from "./capability";
 import { createModeOnlySource } from "./modeOnly";
 import { otherIdentitySource } from "./otherIdentity";
@@ -291,7 +291,12 @@ export function useServerMls({
         if (!registered) return;
       } else {
         publishMlsSource(host, session);
-        await publishPersonKey(socket, accessToken, await personKeyBindingFor(dmScope, serverUserId));
+        // An id this phone won't sign for stops the publish, never the session: DMs still open.
+        const binding = await personKeyBindingFor(dmScope, serverUserId).catch((e: unknown) => {
+          if (sayIfIdRefused(host, e)) return null;
+          throw e;
+        });
+        if (binding) await publishPersonKey(socket, accessToken, binding);
       }
       // Never holds up the start: a device left behind is tried again on the next connect.
       await retireOldDevices(session, archive).catch((e: unknown) => console.warn("[MLS] Retiring old devices failed:", e));
