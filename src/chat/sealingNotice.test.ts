@@ -61,7 +61,7 @@ describe("sealingNotice", () => {
         { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "claimed" }] },
         nameFor,
       ),
-    ).toBe("Not encrypted: Ada is claiming another member's key, and messages stay with whoever had it first.");
+    ).toBe("Not encrypted: another member here had Ada's key first, so messages stay with them.");
   });
 
   it("says when it's this device with no key, not somebody else (GRYT-2695)", () => {

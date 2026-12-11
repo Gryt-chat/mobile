@@ -21,7 +21,7 @@ export function sealingNotice(
     // substituted key look identical from here, and only one is anybody's doing.
     if (blocked.reason === "changed") return `${who}'s key changed`;
     if (blocked.reason === "unusable") return `${who}'s key did not check out`;
-    if (blocked.reason === "claimed") return `${who} is claiming another member's key, and messages stay with whoever had it first`;
+    if (blocked.reason === "claimed") return `another member here had ${who}'s key first, so messages stay with them`;
     if (blocked.reason === "conflict") return `${who} and another member here have the same key, so neither can be used`;
     // `no-key`, and anything the package adds later. A reason nobody has written a
     // sentence for still has to produce one, or the notice stops being drawn.
