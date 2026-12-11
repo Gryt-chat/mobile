@@ -95,3 +95,12 @@ describe("the binding this app signs", () => {
     expect(b64(pair.publicKey)).toBe(DESKTOP.dmPublicKey);
   });
 });
+
+describe("the binding with proof of possession (GRYT-2692)", () => {
+  it("proves the DM key for the member id it's given, and for no other", async () => {
+    const binding = await dmKeyBindingFor(DM_SCOPE, "user_a");
+    expect((await verifyDmKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_a")).proven).toBe(true);
+    await expect(verifyDmKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_b")).rejects.toThrow(/different member/);
+    expect(await dmKeyBindingFor(DM_SCOPE, "user_b")).not.toBe(binding);
+  });
+});

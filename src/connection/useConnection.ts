@@ -540,7 +540,7 @@ export function useConnection(
        */
       if (!dmKeyPublished) {
         dmKeyPublished = true;
-        void publishDmKey(socket, host);
+        void publishDmKey(socket, host, { serverUserId: selfId });
       }
     });
 

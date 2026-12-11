@@ -29,14 +29,14 @@ export async function ownDmPublicKey(dmScope: string): Promise<Uint8Array> {
 }
 
 /**
- * The signed statement that this DM key is ours. **`prehash: true`**, because ES256
- * signs the SHA-256 of the input. `p256.sign` returns the r‖s pair JWS wants.
+ * The signed statement that this DM key is ours. **`prehash: true`**, because ES256 signs the SHA-256
+ * of the input. With `serverUserId` the DM key proves it's this member's (GRYT-2692), cached per id.
  */
-export async function dmKeyBindingFor(dmScope: string): Promise<string> {
+export async function dmKeyBindingFor(dmScope: string, serverUserId?: string): Promise<string> {
   const seed = await getOrCreateSeed();
-  return publicFromSeed("dmKeyBinding", seed, dmScope, async () => {
+  return publicFromSeed(serverUserId ? `dmKeyBinding ${serverUserId}` : "dmKeyBinding", seed, dmScope, async () => {
     const scope = asIdentityScope(dmScope);
-    const { publicKey } = await dmKeyPairFor(dmScope);
+    const { publicKey, privateKey } = await dmKeyPairFor(dmScope);
     const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
     return signDmKeyBinding({
       dmPublicKey: publicKey,
@@ -44,6 +44,7 @@ export async function dmKeyBindingFor(dmScope: string): Promise<string> {
       identityPrivateKey: async (bytes) =>
         p256.sign(bytes, identity.privateKey, { prehash: true }),
       identityPublicJwk: identity.publicJwk,
+      ...(serverUserId ? { serverUserId, dmPrivateKey: privateKey } : {}),
     });
   });
 }

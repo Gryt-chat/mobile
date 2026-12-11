@@ -10,10 +10,10 @@ import { dmScopeFor } from "./pins";
 export async function publishDmKey(
   socket: { emit: (event: string, payload: unknown, ack?: (reply: { ok?: boolean }) => void) => unknown },
   host: string,
-  { replace = false, asAccount = false }: { replace?: boolean; asAccount?: boolean } = {},
+  { replace = false, asAccount = false, serverUserId }: { replace?: boolean; asAccount?: boolean; serverUserId?: string } = {},
 ): Promise<boolean> {
   try {
-    const binding = await dmKeyBindingFor(await dmScopeFor(host));
+    const binding = await dmKeyBindingFor(await dmScopeFor(host), serverUserId);
     const account = asAccount ? accountKeyProof(await getOrCreateSeed(), binding) : undefined;
     // A server from before GRYT-1868 never answers, and took the key anyway.
     return await new Promise<boolean>((resolve) => {
