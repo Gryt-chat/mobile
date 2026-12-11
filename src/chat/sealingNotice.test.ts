@@ -50,6 +50,12 @@ describe("sealingNotice", () => {
     ).toBe("Not encrypted: Ada's key did not check out.");
   });
 
+  it("says when it's this device with no key, not somebody else (GRYT-2695)", () => {
+    expect(
+      sealingNotice({ kind: "plaintext", blockedBy: [{ memberId: "", reason: "own-key" }] }, nameFor),
+    ).toBe("Not encrypted: this device has no DM key yet.");
+  });
+
   it("does not guess at a cause", () => {
     // The two reasons a key changes look identical from here. "Got a new device" would
     // be the reassuring half of a guess this client cannot make.

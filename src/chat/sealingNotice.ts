@@ -14,6 +14,7 @@ export function sealingNotice(
   if (decision.blockedBy.length === 0) return null;
 
   const parts = decision.blockedBy.map((blocked) => {
+    if (blocked.reason === "own-key") return "this device has no DM key yet";
     const who = nameFor(blocked.memberId) ?? "somebody in this conversation";
 
     // "Changed" is deliberately not "somebody swapped their key": a restored seed and a
