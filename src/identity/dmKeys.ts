@@ -4,6 +4,8 @@ import {
   type DmKeyPair,
   signDmKeyBinding,
 } from "@gryt/crypto";
+import { OWN_MEMBER_IDS_KEY, ownMemberIdFor, type OwnMemberIdStore } from "@gryt/core";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { p256 } from "@noble/curves/nist.js";
 
 import { fromSeed, publicFromSeed } from "./derived";
@@ -15,6 +17,16 @@ import { getOrCreateSeed } from "./seed";
  * This device's DM key for one server, and the statement that it is ours. The key derives
  * under the lineage, the join identity under the address, and the binding signs lineage.
  */
+
+const ownMemberIds: OwnMemberIdStore = {
+  read: async () => JSON.parse((await AsyncStorage.getItem(OWN_MEMBER_IDS_KEY)) ?? "{}"),
+  write: (ids) => AsyncStorage.setItem(OWN_MEMBER_IDS_KEY, JSON.stringify(ids)),
+};
+
+/** The id a binding's `sub` names. Throws `OwnMemberIdChanged` when the token names somebody new here. */
+export async function memberIdToSign(dmScope: string, fromToken: string | undefined): Promise<string | undefined> {
+  return fromToken ? ownMemberIdFor(ownMemberIds, dmScope, fromToken) : undefined;
+}
 
 /** The DM keypair for a server, private half included. */
 export async function dmKeyPairFor(dmScope: string): Promise<DmKeyPair> {
@@ -32,7 +44,8 @@ export async function ownDmPublicKey(dmScope: string): Promise<Uint8Array> {
  * The signed statement that this DM key is ours. **`prehash: true`**, because ES256 signs the SHA-256
  * of the input. With `serverUserId` the DM key proves it's this member's (GRYT-2692), cached per id.
  */
-export async function dmKeyBindingFor(dmScope: string, serverUserId?: string): Promise<string> {
+export async function dmKeyBindingFor(dmScope: string, fromToken?: string): Promise<string> {
+  const serverUserId = await memberIdToSign(dmScope, fromToken);
   const seed = await getOrCreateSeed();
   return publicFromSeed(serverUserId ? `dmKeyBinding ${serverUserId}` : "dmKeyBinding", seed, dmScope, async () => {
     const scope = asIdentityScope(dmScope);

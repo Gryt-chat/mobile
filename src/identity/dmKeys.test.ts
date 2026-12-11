@@ -22,6 +22,14 @@ const DESKTOP = {
     "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImp3ayI6eyJrZXlfb3BzIjpbInZlcmlmeSJdLCJleHQiOnRydWUsImt0eSI6IkVDIiwieCI6IllyaVBSbldjakhkcnNKeWhwdV90RFJQdUhsSjVrZ3FaTU9wTi1JUzYzOVUiLCJ5IjoiZkxLcUIzbmZSX3FneGhhRjI5R2x4YWxQcVJ4SWt2NVNQOVFseEpZcHJOZyIsImNydiI6IlAtMjU2In19.eyJpc3MiOiJncnl0OmRtLWtleSIsInNjb3BlIjoic3J2OmFiYzEyM2RlZjQ1NiIsImRtIjoiZk94SXR3bE5zZEphY0VQRm0zU3BFMDBaOEdhVjdBOXVRcUVSckVZZ0szVSIsImlhdCI6MTczNTY4OTYwMH0.2ZSzf6jKDA7wzlyXUC-6iGBfy7OkWEV7rmakRp68tjT89x_9uksdvZqfINnyb0RimVGqruz3cs47Besgzgg2gQ",
 };
 
+const storage = vi.hoisted(() => new Map<string, string>());
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: async (k: string) => storage.get(k) ?? null,
+    setItem: async (k: string, v: string) => void storage.set(k, v),
+  },
+}));
+
 vi.mock("./seed", () => ({
   getOrCreateSeed: async () => seed,
 }));
@@ -101,6 +109,6 @@ describe("the binding with proof of possession (GRYT-2692)", () => {
     const binding = await dmKeyBindingFor(DM_SCOPE, "user_a");
     expect((await verifyDmKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_a")).proven).toBe(true);
     await expect(verifyDmKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_b")).rejects.toThrow(/different member/);
-    expect(await dmKeyBindingFor(DM_SCOPE, "user_b")).not.toBe(binding);
+    await expect(dmKeyBindingFor(DM_SCOPE, "user_b")).rejects.toThrow(/different member than before/);
   });
 });

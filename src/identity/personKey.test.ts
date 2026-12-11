@@ -1,8 +1,17 @@
 import { asIdentityScope, verifyPersonKeyBinding } from "@gryt/crypto";
+import { OwnMemberIdChanged } from "@gryt/core";
 import { describe, expect, it, vi } from "vitest";
 
 const seed = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) % 251);
 const DM_SCOPE = "srv:abc123def456";
+
+const storage = vi.hoisted(() => new Map<string, string>());
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: async (k: string) => storage.get(k) ?? null,
+    setItem: async (k: string, v: string) => void storage.set(k, v),
+  },
+}));
 
 vi.mock("./seed", () => ({
   getOrCreateSeed: async () => seed,
@@ -17,11 +26,9 @@ describe("the person key binding this app signs (GRYT-2689)", () => {
     await expect(verifyPersonKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_b")).rejects.toThrow(/different member/);
   });
 
-  it("signs again after a rejoin under a new id, rather than serving the cached one", async () => {
-    const before = await personKeyBindingFor(DM_SCOPE, "user_a");
-    const after = await personKeyBindingFor(DM_SCOPE, "user_b");
-    expect(after).not.toBe(before);
-    expect((await verifyPersonKeyBinding(after, asIdentityScope(DM_SCOPE), "user_b")).proven).toBe(true);
+  it("refuses to sign for a different id than the first one this server's token named", async () => {
+    await personKeyBindingFor(DM_SCOPE, "user_a");
+    await expect(personKeyBindingFor(DM_SCOPE, "user_phantom")).rejects.toThrow(OwnMemberIdChanged);
   });
 
   it("is a legacy binding without an id", async () => {

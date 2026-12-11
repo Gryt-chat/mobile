@@ -1,3 +1,6 @@
+import { OwnMemberIdChanged } from "@gryt/core";
+import { Alert } from "react-native";
+
 import { accountKeyProof } from "../account/certificate";
 import { dmKeyBindingFor } from "../identity/dmKeys";
 import { getOrCreateSeed } from "../identity/seed";
@@ -23,7 +26,8 @@ export async function publishDmKey(
         resolve(reply?.ok !== false);
       });
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof OwnMemberIdChanged) Alert.alert("Your keys weren't sent", e.message);
     // No seed yet, or storage that will not answer. Nothing to retry against.
     return false;
   }

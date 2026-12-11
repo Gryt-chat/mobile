@@ -8,6 +8,7 @@ import type { MlsDeviceRecord } from "@gryt/core";
 import { p256 } from "@noble/curves/nist.js";
 
 import { fromSeed, publicFromSeed } from "./derived";
+import { memberIdToSign } from "./dmKeys";
 import { base64Url, base64UrlDecode } from "./encoding";
 import { deriveLocalKeyPair } from "./keys";
 import { getOrCreateSeed } from "./seed";
@@ -29,7 +30,8 @@ export async function ownPersonPublicKey(dmScope: string): Promise<Uint8Array> {
  * Signed with **`prehash: true`**, for the same reason as `dmKeyBindingFor`. With `serverUserId`, the
  * person key proves it's this member's (GRYT-2689); the cache is per id, so a rejoin re-signs.
  */
-export async function personKeyBindingFor(dmScope: string, serverUserId?: string): Promise<string> {
+export async function personKeyBindingFor(dmScope: string, fromToken?: string): Promise<string> {
+  const serverUserId = await memberIdToSign(dmScope, fromToken);
   const seed = await getOrCreateSeed();
   return publicFromSeed(serverUserId ? `personKeyBinding ${serverUserId}` : "personKeyBinding", seed, dmScope, async () => {
     const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
