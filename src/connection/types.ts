@@ -114,6 +114,8 @@ export interface JoinedPayload {
   nickname?: string;
   isOwner?: boolean;
   setupRequired?: boolean;
+  /** What happened to the guest this join claimed: "carried", "merged", "no_prior_membership" or "failed". */
+  identityClaim?: string;
 }
 
 /** What a server is willing to admit. Named, because it is now chosen between. */

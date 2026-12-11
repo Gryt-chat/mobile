@@ -27,15 +27,17 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: async (k: string) => storage.get(k) ?? null,
     setItem: async (k: string, v: string) => void storage.set(k, v),
+    removeItem: async (k: string) => void storage.delete(k),
   },
 }));
 
+const current = vi.hoisted(() => ({ seed: null as Uint8Array | null }));
 vi.mock("./seed", () => ({
-  getOrCreateSeed: async () => seed,
+  getOrCreateSeed: async () => current.seed ?? seed,
 }));
 
 const { deriveLocalKeyPair } = await import("./keys");
-const { dmKeyBindingFor, dmKeyPairFor, ownDmPublicKey } = await import("./dmKeys");
+const { dmKeyBindingFor, dmKeyPairFor, forgetOwnMemberIdOn, forgetOwnMemberIds, ownDmPublicKey } = await import("./dmKeys");
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 
@@ -110,5 +112,22 @@ describe("the binding with proof of possession (GRYT-2692)", () => {
     expect((await verifyDmKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_a")).proven).toBe(true);
     await expect(verifyDmKeyBinding(binding, asIdentityScope(DM_SCOPE), "user_b")).rejects.toThrow(/different member/);
     await expect(dmKeyBindingFor(DM_SCOPE, "user_b")).rejects.toThrow(/different member than before/);
+  });
+
+  it("signs for a new id after a guest merge or a sign-out, and with a new seed", async () => {
+    storage.clear();
+    await dmKeyBindingFor(DM_SCOPE, "guest_a");
+    await forgetOwnMemberIdOn(DM_SCOPE);
+    await expect(dmKeyBindingFor(DM_SCOPE, "account_a")).resolves.toBeTruthy();
+    await forgetOwnMemberIds();
+    await expect(dmKeyBindingFor(DM_SCOPE, "account_b")).resolves.toBeTruthy();
+
+    current.seed = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+    try {
+      await expect(dmKeyBindingFor(DM_SCOPE, "account_c")).resolves.toBeTruthy();
+      await expect(dmKeyBindingFor(DM_SCOPE, "user_phantom")).rejects.toThrow(/different member than before/);
+    } finally {
+      current.seed = null;
+    }
   });
 });

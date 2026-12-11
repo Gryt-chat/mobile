@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { msUntilRefresh, shouldRefresh } from "../connection/expiry";
 import { clearCertificate } from "./store";
+import { forgetOwnMemberIds } from "../identity/dmKeys";
 import { accountConfig, discovery, discoveryFor, loadAuthOverride } from "./config";
 import { profileFrom, type AccountProfile } from "./profile";
 import {
@@ -83,6 +84,7 @@ export function useAccount(): Account {
     /* The certificate goes with them. It names an account this device is no longer
      * signed in to, and the next join would still present it. */
     await clearCertificate();
+    await forgetOwnMemberIds();
     setState({ status: "signedOut" });
   }, []);
 

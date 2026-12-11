@@ -31,8 +31,8 @@ export async function ownPersonPublicKey(dmScope: string): Promise<Uint8Array> {
  * person key proves it's this member's (GRYT-2689); the cache is per id, so a rejoin re-signs.
  */
 export async function personKeyBindingFor(dmScope: string, fromToken?: string): Promise<string> {
-  const serverUserId = await memberIdToSign(dmScope, fromToken);
   const seed = await getOrCreateSeed();
+  const serverUserId = await memberIdToSign(dmScope, seed, fromToken);
   return publicFromSeed(serverUserId ? `personKeyBinding ${serverUserId}` : "personKeyBinding", seed, dmScope, async () => {
     const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
     const person = derivePersonKeyPair(seed, asIdentityScope(dmScope));
