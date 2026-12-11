@@ -111,6 +111,8 @@ export interface MlsSessionOptions {
   onArchived?: (archived: { conversationId: string; seq: number; epoch: number; record: ArchivedMessage }) => void;
   /** The server says your own device list here changed: one added or removed. */
   onOwnDevicesChanged?: () => void;
+  /** Resolves once this socket's server has proved its identity, and rejects if it's refused. */
+  proved?: () => Promise<void>;
 }
 
 export interface MlsSession {
@@ -331,7 +333,9 @@ export function createMlsSession(options: MlsSessionOptions): MlsSession {
 
   const safely = (what: string, job: () => Promise<void>) => {
     if (disposed) return;
-    track(job()).catch((e: unknown) => console.warn(`[MLS] ${what} failed:`, e));
+    // A push is only the server's word until it has proved who it is (GRYT-2685).
+    const proved = options.proved?.() ?? Promise.resolve();
+    track(proved.then(() => (disposed ? undefined : job()))).catch((e: unknown) => console.warn(`[MLS] ${what} failed:`, e));
   };
 
   const onEntry = (raw: MlsLogEntry) => {

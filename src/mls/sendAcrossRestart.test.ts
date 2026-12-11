@@ -109,7 +109,7 @@ function archive() {
   return { rows, messages: messages as unknown as MessageArchive };
 }
 
-function member(fake: FakeDeliveryService, who: string) {
+function member(fake: FakeDeliveryService, who: string, proved?: () => Promise<void>) {
   const peer = who === "kari" ? "mia" : "kari";
   let pins: Record<string, PeerPin> = {};
   const pinStore = { read: () => structuredClone(pins), write: (p: Record<string, PeerPin>) => void (pins = structuredClone(p)) };
@@ -141,6 +141,7 @@ function member(fake: FakeDeliveryService, who: string) {
     newDevice: async () => createMlsDevice({ seed: SEEDS[who], scope: SCOPE, deviceName: who }),
     onArchived: (a) => void archived.push(a),
     onDelivered: (m) => void delivered.push(m.live ? (m.content?.id ?? null) : `${m.content?.id} caught up`),
+    proved,
   });
   const texts = () => [...rows.values()].map((m) => m.text);
   return { session, line, texts, archived, delivered };
@@ -162,6 +163,22 @@ async function pair() {
 }
 
 describe("an MLS DM across a server restart", () => {
+  it("holds a pushed message until the server has proved who it is (GRYT-2685)", async () => {
+    const fake = new FakeDeliveryService(SCOPE);
+    const dm = fake.dm("kari", "mia");
+    let prove = () => {};
+    const gate = new Promise<void>((resolve) => (prove = resolve));
+    const kari = member(fake, "kari");
+    const mia = member(fake, "mia", () => gate);
+    await kari.session.start();
+    await mia.session.start();
+    await kari.session.send(dm, "mia", message("m0", "held"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mia.texts()).toEqual([]);
+    prove();
+    await expect.poll(() => mia.texts()).toEqual(["held"]);
+  });
+
   it("delivers a new message caught up after a reconnect as not live, so it counts and doesn't toast", async () => {
     const { dm, kari, mia } = await pair();
     mia.line.drop();
