@@ -291,7 +291,7 @@ export function useServerMls({
         if (!registered) return;
       } else {
         publishMlsSource(host, session);
-        await publishPersonKey(socket, accessToken, await personKeyBindingFor(dmScope));
+        await publishPersonKey(socket, accessToken, await personKeyBindingFor(dmScope, serverUserId));
       }
       // Never holds up the start: a device left behind is tried again on the next connect.
       await retireOldDevices(session, archive).catch((e: unknown) => console.warn("[MLS] Retiring old devices failed:", e));

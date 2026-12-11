@@ -25,17 +25,26 @@ export async function ownPersonPublicKey(dmScope: string): Promise<Uint8Array> {
   );
 }
 
-/** Signed with **`prehash: true`**, for the same reason as `dmKeyBindingFor`. */
-export async function personKeyBindingFor(dmScope: string): Promise<string> {
+/**
+ * Signed with **`prehash: true`**, for the same reason as `dmKeyBindingFor`. With `serverUserId`, the
+ * person key proves it's this member's (GRYT-2689); the cache is per id, so a rejoin re-signs.
+ */
+export async function personKeyBindingFor(dmScope: string, serverUserId?: string): Promise<string> {
   const seed = await getOrCreateSeed();
-  return publicFromSeed("personKeyBinding", seed, dmScope, async () => {
+  return publicFromSeed(serverUserId ? `personKeyBinding ${serverUserId}` : "personKeyBinding", seed, dmScope, async () => {
     const identity = fromSeed("localKeyPair", seed, dmScope, () => deriveLocalKeyPair(seed, dmScope));
-    return signPersonKeyBinding({
-      personPublicKey: await ownPersonPublicKey(dmScope),
-      scope: asIdentityScope(dmScope),
-      identityPrivateKey: async (bytes) => p256.sign(bytes, identity.privateKey, { prehash: true }),
-      identityPublicJwk: identity.publicJwk,
-    });
+    const person = derivePersonKeyPair(seed, asIdentityScope(dmScope));
+    try {
+      return await signPersonKeyBinding({
+        personPublicKey: person.publicKey,
+        scope: asIdentityScope(dmScope),
+        identityPrivateKey: async (bytes) => p256.sign(bytes, identity.privateKey, { prehash: true }),
+        identityPublicJwk: identity.publicJwk,
+        ...(serverUserId ? { serverUserId, personPrivateKey: person.privateKey } : {}),
+      });
+    } finally {
+      person.privateKey.fill(0);
+    }
   });
 }
 
