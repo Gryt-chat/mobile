@@ -83,6 +83,7 @@ function FadeLayer({
  */
 export function MemberCard({
   member,
+  host = null,
   owlHex,
   avatarUrl,
   bannerUrl,
@@ -97,6 +98,8 @@ export function MemberCard({
   actions,
 }: {
   member: MemberCardMember;
+  /** The server the card is shown on, which serves its game and pattern icons. */
+  host?: string | null;
   /** The owl's colour, the card's colour until they pick one. */
   owlHex: string;
   avatarUrl: string | null;
@@ -123,7 +126,7 @@ export function MemberCard({
   ];
   const profile = useMemo(() => cardProfileFor(member, member.nickname), [member]);
   const style = profile.cardStyle;
-  const parts = usePatternParts(style, { nickname: member.nickname, worn: member.avatarWorn }, customEmojis);
+  const parts = usePatternParts(style, { nickname: member.nickname, worn: member.avatarWorn }, customEmojis, host);
   const look = useMemo(
     () =>
       cardLook(style, owlHex, {

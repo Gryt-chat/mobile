@@ -253,6 +253,7 @@ export function EditMyCard({ open, onClose }: { open: boolean; onClose: () => vo
             <View style={{ alignItems: "center", paddingVertical: theme.space(3), backgroundColor: theme.color.bg }}>
               <MemberCard
                 member={{ ...mine, ...draft, cardStyle: draft.cardStyle }}
+                host={server?.host ?? null}
                 owlHex={owlColour(mine.nickname, mine.avatarWorn)}
                 avatarUrl={avatarUrlFor(mine)}
                 bannerUrl={shown?.still ?? null}

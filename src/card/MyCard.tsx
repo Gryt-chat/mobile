@@ -50,6 +50,7 @@ export function MyCard({
     <View onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
     <MemberCard
       member={mine}
+      host={server?.host ?? null}
       owlHex={owlColour(mine.nickname, mine.avatarWorn)}
       avatarUrl={avatarUrlFor(mine)}
       bannerUrl={banner?.still ?? null}

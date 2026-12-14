@@ -10,6 +10,8 @@ import {
 } from "@gryt/ui/card-core";
 import type { Tile } from "@gryt/ui/card-tiles";
 
+import { getServerHttpBase } from "../servers/address";
+
 let tiles: Promise<Map<string, Tile>> | null = null;
 
 /** Every tile's paths, parsed the first time a card needs one rather than at launch. */
@@ -23,21 +25,19 @@ const DEFAULT_ICON = "star";
 const icons = new Map<string, Promise<PatternMark | null>>();
 
 /**
- * A Phosphor icon in its regular weight. Fetched by name from the CDN the game icons come
- * from, since bundling all of them would put about 1,500 icons into the app.
+ * A Phosphor icon in its regular weight, by name from the server, since bundling all of them
+ * would put about 1,500 icons into the app. The server fetches it, so no CDN sees the reader.
  */
-function iconMark(name: string): Promise<PatternMark | null> {
+function iconMark(host: string, name: string): Promise<PatternMark | null> {
   const safe = /^[a-z0-9-]{1,48}$/.test(name) ? name : DEFAULT_ICON;
-  let hit = icons.get(safe);
+  const key = `${host} ${safe}`;
+  let hit = icons.get(key);
   if (!hit) {
-    hit = fetch(`https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2/assets/regular/${safe}.svg`)
-      .then((r) => (r.ok ? r.text() : null))
-      .then((svg) => {
-        const body = svg?.match(/^<svg[^>]*>([\s\S]*)<\/svg>\s*$/)?.[1];
-        return body ? { viewBox: "0 0 256 256", body, mono: true } : null;
-      })
+    hit = fetch(`${getServerHttpBase(host)}/api/link-preview/card-icon/${safe}`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ body?: string }>) : null))
+      .then((json) => (typeof json?.body === "string" ? { viewBox: "0 0 256 256", body: json.body, mono: true } : null))
       .catch(() => null);
-    icons.set(safe, hit);
+    icons.set(key, hit);
   }
   return hit;
 }
@@ -68,6 +68,8 @@ export function usePatternParts(
   owl: { nickname: string; worn?: string | null },
   /** This server's custom emoji, name to image, for a `server:` emoji. */
   customEmojis: ReadonlyMap<string, string>,
+  /** The server the card is on, which fetches icon patterns. */
+  host: string | null,
 ): { tile?: Tile; mark?: PatternMark } {
   const [parts, setParts] = useState<{ tile?: Tile; mark?: PatternMark }>({});
   const pattern = cardPattern(style.pattern);
@@ -79,9 +81,9 @@ export function usePatternParts(
     const set = (next: { tile?: Tile; mark?: PatternMark }) => live && setParts(next);
     if (pattern.kind === "tile") void loadTiles().then((all) => set({ tile: all.get(pattern.id) }));
     else if (pattern.id === "gryt-faces") set({ mark: { ...GRYT_MARK, mono: false } });
-    else if (pattern.id === "icon") {
-      void iconMark(style.pIcon ?? DEFAULT_ICON)
-        .then((mark) => mark ?? iconMark(DEFAULT_ICON))
+    else if (pattern.id === "icon" && host) {
+      void iconMark(host, style.pIcon ?? DEFAULT_ICON)
+        .then((mark) => mark ?? iconMark(host, DEFAULT_ICON))
         .then((mark) => set({ mark: mark ?? undefined }));
     } else if (pattern.id === "my-owl") set({ mark: owlMark(owl.nickname, owl.worn) ?? undefined });
     else if (pattern.id === "emoji" && emojiId.startsWith("unicode:")) set({ mark: unicodeEmojiMark(emojiId.slice(8)) });
@@ -94,7 +96,7 @@ export function usePatternParts(
     return () => {
       live = false;
     };
-  }, [pattern.id, pattern.kind, style.pIcon, emojiId, emojiUrl, owl.nickname, owl.worn]);
+  }, [pattern.id, pattern.kind, style.pIcon, emojiId, emojiUrl, owl.nickname, owl.worn, host]);
 
   return parts;
 }
