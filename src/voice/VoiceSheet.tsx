@@ -8,6 +8,7 @@ import { SFUConnectionState, useSFU } from "@gryt/voice/native";
 import { useCalls } from "../connection/CallsProvider";
 import { useServerConnection } from "../connection/ConnectionsProvider";
 import { canInChannel, canOnServer } from "../connection/permissions";
+import { previewImageUrl } from "../chat/linkPreview";
 import { useShell } from "../shell/ShellContext";
 import { useMe } from "../shell/useMe";
 import { AudioRoutePicker } from "./AudioRoutePicker";
@@ -395,7 +396,7 @@ export function VoiceSheet() {
           fit: "face" as const,
           name: c.discord?.name ?? null,
           serverUserId: c.serverUserId ?? null,
-          avatarUrl: c.discord?.avatar ?? null,
+          avatarUrl: server && c.discord?.avatarId ? previewImageUrl(server.host, c.discord.avatarId) : null,
           discordOnly: true,
           speaking: sfu.transportSpeaking?.has(c.serverUserId ?? "") ?? false,
         })),
@@ -414,6 +415,7 @@ export function VoiceSheet() {
     camera.stream,
     facing,
     clients,
+    server,
     framingByClient,
     voiceChannel?.id,
     session?.serverUserId,
