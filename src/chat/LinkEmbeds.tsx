@@ -21,6 +21,8 @@ import {
   isPreviewRefused,
   type LinkPreviewData,
   LOGO_VIEW_BOX,
+  previewImageUrl,
+  type ServedPreview,
 } from "./linkPreview";
 
 /**
@@ -49,8 +51,11 @@ async function open(url: string) {
 export function LinkPreviewCard({
   data,
   width,
+  host,
 }: {
-  data: LinkPreviewData;
+  data: ServedPreview;
+  /** The server that fetched the preview; its copies of the pictures load without asking. */
+  host?: string;
   /** Room the row leaves, so the picture is sized before it loads. */
   width: number;
 }) {
@@ -61,7 +66,7 @@ export function LinkPreviewCard({
   const trusted = useTrustedPictureHosts();
 
   const url = data.url;
-  // The picture and favicon load from the site itself, which sees who looked (GRYT-1189).
+  // Without the server's copy, the picture loads from the site itself, which sees who looked (GRYT-1189).
   const site = pictureHostOf(url);
   const picturesOk = shown || (site !== "" && trusted.includes(site));
   const provider = getLinkProvider(url);
@@ -78,7 +83,13 @@ export function LinkPreviewCard({
   const subtitle = getCardSubtitle(data.title, detail);
 
   const hasImage = Boolean(data.image) && !imageFailed && layout !== "text" && layout !== "bare";
-  const showImage = hasImage && picturesOk;
+  const pictureUri = (id: string | null | undefined, direct: string | null) => {
+    if (host && id) return previewImageUrl(host, id);
+    return picturesOk ? direct : null;
+  };
+  const imageUri = pictureUri(data.imageId, data.image);
+  const faviconUri = pictureUri(data.faviconId, data.favicon);
+  const showImage = hasImage && !!imageUri;
 
   /* The picture is drawn at the card's own width, minus the accent edge, at the ratio
      the page declared and capped. No declared size gets 16:9. */
@@ -87,9 +98,9 @@ export function LinkPreviewCard({
     data.imageWidth && data.imageHeight ? data.imageWidth / data.imageHeight : 16 / 9;
   const imageHeight = Math.min(Math.round(innerWidth / ratio), 200);
 
-  const picture = showImage && data.image ? (
+  const picture = showImage && imageUri ? (
     <Image
-      source={{ uri: data.image }}
+      source={{ uri: imageUri }}
       accessibilityLabel={data.imageAlt || data.title || undefined}
       onError={() => setImageFailed(true)}
       resizeMode="cover"
@@ -133,14 +144,14 @@ export function LinkPreviewCard({
                   <Path d={logo} fill={accent} />
                 </Svg>
               )}
-              {!logo && !!data.favicon && !faviconFailed && picturesOk && (
+              {!logo && !!faviconUri && !faviconFailed && (
                 <Image
-                  source={{ uri: data.favicon }}
+                  source={{ uri: faviconUri }}
                   onError={() => setFaviconFailed(true)}
                   style={{ width: 14, height: 14, borderRadius: 2 }}
                 />
               )}
-              {!logo && !(data.favicon && !faviconFailed && picturesOk) && (
+              {!logo && !(faviconUri && !faviconFailed) && (
                 <GlobeIcon size={14} color={accent} weight="fill" />
               )}
               <Text
@@ -178,7 +189,7 @@ export function LinkPreviewCard({
               </Text>
             ) : null}
 
-            {hasImage && !picturesOk ? (
+            {hasImage && !imageUri ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(3), paddingTop: theme.space(1) }}>
                 <Pressable onPress={() => setShown(true)} accessibilityRole="button" hitSlop={8}>
                   <Text style={{ color: theme.color.accent, fontSize: 12.5, fontWeight: "600" }}>Show picture</Text>
@@ -296,7 +307,7 @@ function LinkEmbed({
      message text, unless we recognise the site. */
   if (layout === "bare" && !failure && !getLinkProvider(url)) return null;
 
-  return <LinkPreviewCard data={data} width={width} />;
+  return <LinkPreviewCard data={data} width={width} host={host} />;
 }
 
 /**

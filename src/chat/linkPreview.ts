@@ -1,5 +1,6 @@
 import type { LinkPreviewData } from "@gryt/core";
 
+import { fileAccessParams } from "../connection/fileAccess";
 import { getServerHttpBase } from "../servers/address";
 
 /**
@@ -32,6 +33,14 @@ const cache = new Map<string, LinkPreviewData>();
 
 /** URLs this server has already refused. Asking again gets the same answer. */
 const refused = new Set<string>();
+
+/** Ids for the server's own copy of the picture and favicon, so the site never sees the reader. */
+export type ServedPreview = LinkPreviewData & { imageId?: string | null; faviconId?: string | null };
+
+export function previewImageUrl(host: string, id: string): string {
+  const params = new URLSearchParams(fileAccessParams(host, id, false));
+  return `${getServerHttpBase(host)}/api/link-preview/image/${encodeURIComponent(id)}?${params}`;
+}
 
 export function getCachedPreview(url: string): LinkPreviewData | null {
   return cache.get(url) ?? null;
