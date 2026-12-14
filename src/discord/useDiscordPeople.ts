@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useServerConnection } from "../connection/ConnectionsProvider";
+import { previewImageUrl } from "../chat/linkPreview";
 import { getServerHttpBase } from "../servers/address";
 
 export type DiscordStatus = "online" | "idle" | "dnd" | "offline";
@@ -8,7 +9,7 @@ export type DiscordStatus = "online" | "idle" | "dnd" | "offline";
 export interface DiscordPerson {
   discordUserId: string;
   name: string;
-  avatar: string;
+  avatar: string | null;
   status: DiscordStatus;
 }
 
@@ -31,8 +32,9 @@ export function useDiscordPeople(host: string | null): DiscordPerson[] {
       try {
         const res = await fetch(`${getServerHttpBase(host)}/api/discord/people`, { headers: { Authorization: `Bearer ${access}` } });
         if (!res.ok || !live) return;
-        const body = (await res.json()) as { people?: DiscordPerson[] };
-        setPeople([...(body.people ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name)));
+        const body = (await res.json()) as { people?: (Omit<DiscordPerson, "avatar"> & { avatarId: string | null })[] };
+        const found = (body.people ?? []).map((p) => ({ ...p, avatar: p.avatarId ? previewImageUrl(host, p.avatarId) : null }));
+        setPeople(found.sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name)));
       } catch {
         // Tried again on the next nudge.
       }

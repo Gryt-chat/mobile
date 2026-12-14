@@ -16,7 +16,7 @@ export interface ServerClient {
   cameraEnabled?: boolean;
   cameraStreamID?: string;
   /** Someone in a bridged Discord voice channel, not a member here (server#400). */
-  discord?: { name: string; avatar: string };
+  discord?: { name: string; avatarId: string | null };
 }
 
 export interface Share {
