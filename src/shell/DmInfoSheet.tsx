@@ -129,6 +129,7 @@ export function DmInfoSheet({
           {!group && !!member && (
             <MemberCard
               member={member}
+              host={host}
               owlHex={owlColour(member.nickname, member.avatarWorn)}
               avatarUrl={avatarUrlFor(member)}
               bannerUrl={member.bannerFileId ? attachmentUrl(host, member.bannerFileId, member.bannerVideo === true) : null}

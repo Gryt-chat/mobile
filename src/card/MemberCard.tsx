@@ -11,6 +11,7 @@ import { NameTag } from "../chat/NameTag";
 import { cardProfileFor } from "./generatedCard";
 import { bannerXml, cardLook, type Fill } from "./cardLook";
 import { usePatternParts } from "./usePatternParts";
+import { getServerHttpBase } from "../servers/address";
 
 export interface MemberCardMember {
   serverUserId: string;
@@ -83,6 +84,7 @@ function FadeLayer({
  */
 export function MemberCard({
   member,
+  host = null,
   owlHex,
   avatarUrl,
   bannerUrl,
@@ -97,6 +99,8 @@ export function MemberCard({
   actions,
 }: {
   member: MemberCardMember;
+  /** The server the card is shown on, which serves its game and pattern icons. */
+  host?: string | null;
   /** The owl's colour, the card's colour until they pick one. */
   owlHex: string;
   avatarUrl: string | null;
@@ -123,7 +127,7 @@ export function MemberCard({
   ];
   const profile = useMemo(() => cardProfileFor(member, member.nickname), [member]);
   const style = profile.cardStyle;
-  const parts = usePatternParts(style, { nickname: member.nickname, worn: member.avatarWorn }, customEmojis);
+  const parts = usePatternParts(style, { nickname: member.nickname, worn: member.avatarWorn }, customEmojis, host);
   const look = useMemo(
     () =>
       cardLook(style, owlHex, {
@@ -247,7 +251,7 @@ export function MemberCard({
       </View>
 
       {!!game && (
-        <GameBand game={game} pip={look.pip ?? text} button={look.button} heading={heading} line={!look.full && look.band ? blend(theme.color.border, look.accent, 0.32) : null} text={text} muted={muted} />
+        <GameBand game={game} host={host} pip={look.pip ?? text} button={look.button} heading={heading} line={!look.full && look.band ? blend(theme.color.border, look.accent, 0.32) : null} text={text} muted={muted} />
       )}
       {!game && !!line && (
         <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, gap: 4 }}>
@@ -340,6 +344,7 @@ const MAX_PIPS = 16;
     every card it sits on the card's own colour, with a line under it. */
 function GameBand({
   game,
+  host,
   pip,
   button,
   heading,
@@ -348,6 +353,7 @@ function GameBand({
   muted,
 }: {
   game: RichActivity;
+  host: string | null;
   pip: string;
   button: { bg: string; fg: string };
   heading: string;
@@ -366,7 +372,7 @@ function GameBand({
   }, [game.startedAt]);
 
   const time = elapsed(game.startedAt, now);
-  const icon = gameIconUrl((game as RichActivity & { appId?: string }).appId);
+  const icon = gameIconUrl(host ? getServerHttpBase(host) : null, (game as RichActivity & { appId?: string }).appId);
   const party = game.party;
   const links = (game.buttons ?? [])
     .map((b) => ({ label: b.label, link: buttonLink(b.url) }))

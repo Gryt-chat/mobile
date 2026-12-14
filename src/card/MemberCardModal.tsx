@@ -57,6 +57,7 @@ export function MemberCardModal({
             <Pressable onPress={() => {}} accessible={false} style={off}>
               <MemberCard
                 member={member}
+                host={host}
                 owlHex={owlColour(member.nickname, member.avatarWorn)}
                 avatarUrl={avatarUrlFor(member)}
                 bannerUrl={bannerUrl}

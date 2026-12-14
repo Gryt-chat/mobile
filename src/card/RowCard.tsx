@@ -28,7 +28,7 @@ export function RowCard({ member, host }: { member: Member; host: string | null 
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const profile = useMemo(() => cardProfileFor(member, member.nickname), [member]);
   const owlHex = owlColour(member.nickname, member.avatarWorn);
-  const parts = usePatternParts(profile.cardStyle, { nickname: member.nickname, worn: member.avatarWorn }, customEmojis);
+  const parts = usePatternParts(profile.cardStyle, { nickname: member.nickname, worn: member.avatarWorn }, customEmojis, host);
   const look = useMemo(
     () =>
       cardLook(profile.cardStyle, owlHex, {
