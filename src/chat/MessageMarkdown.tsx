@@ -6,7 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { GRYT_ITALICS } from "../ui/fonts";
 import { useCustomEmojis, useEmojiPolicy } from "./CustomEmojiProvider";
 import { useNameTags } from "../connection/MembersProvider";
-import { imageVerdict } from "./messageImages";
+import { emojiSource, imageVerdict } from "./messageImages";
 import { NameTag } from "./NameTag";
 import { resolveEmoji } from "./emoji";
 import { applyMentions, blockGaps, flattenInline, parseMarkdown, type Block, type Inline } from "./markdown";
@@ -205,7 +205,7 @@ function Runs({
             return (
               <Image
                 key={i}
-                source={{ uri: run.image }}
+                source={{ uri: policy.host ? emojiSource(run.image, policy.host) : run.image }}
                 accessibilityLabel={run.value}
                 style={{ width: size, height: size }}
                 resizeMode="contain"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { imageVerdict } from "./messageImages";
+import { emojiSource, imageVerdict } from "./messageImages";
 
 describe("images in messages", () => {
   const here = "community.gryt.chat";
@@ -26,5 +26,15 @@ describe("images in messages", () => {
   it("is a name with no server or a broken address", () => {
     expect(imageVerdict("https://community.gryt.chat/api/emojis/img/kek", ":kek:", null, true)).toBe("name");
     expect(imageVerdict("not a url", ":kek:", here, true)).toBe("name");
+  });
+
+  it("loads another server's emoji through this server, and this server's directly", () => {
+    const own = "https://community.gryt.chat/api/emojis/img/kek";
+    expect(emojiSource(own, here)).toBe(own);
+    const other = "https://other.gryt.example/api/emojis/img/kek?v=f1";
+    const proxied = new URL(emojiSource(other, here));
+    expect(proxied.host).toBe(here);
+    expect(proxied.pathname).toBe("/api/emojis/external");
+    expect(proxied.searchParams.get("src")).toBe(other);
   });
 });

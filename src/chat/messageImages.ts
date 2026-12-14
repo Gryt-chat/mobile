@@ -3,6 +3,7 @@
  * or another Gryt server's emoji when this server allows them, since the host sees who reads it.
  */
 
+import { fileAccessParams } from "../connection/fileAccess";
 import { getServerHttpBase } from "../servers/address";
 
 export type ImageVerdict = "emoji" | "name" | "link";
@@ -31,4 +32,11 @@ export function imageVerdict(src: string, alt: string, serverHost: string | null
     return "name";
   }
   return externalAllowed && EMOJI_PATH.test(path) ? "emoji" : "name";
+}
+
+/** Where an "emoji" verdict loads from: another server's goes through this one, so that server never sees the reader (GRYT-2715). */
+export function emojiSource(src: string, serverHost: string): string {
+  if (hostOf(src) === hostOf(getServerHttpBase(serverHost))) return src;
+  const params = new URLSearchParams([["src", src], ...fileAccessParams(serverHost, `external-emoji:${src}`, false)]);
+  return `${getServerHttpBase(serverHost)}/api/emojis/external?${params}`;
 }
