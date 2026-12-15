@@ -2,6 +2,10 @@
   <img src="https://raw.githubusercontent.com/Gryt-chat/client/main/public/logo.svg" width="80" alt="Gryt logo" />
   <h1>Gryt Mobile</h1>
   <p>The <a href="https://github.com/Gryt-chat/gryt">Gryt</a> client for phones, iOS and Android.<br />React Native on Expo, built on <a href="https://github.com/Gryt-chat/ui">@gryt/ui-native</a>.</p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-968FF8?style=flat-square" alt="License: AGPL-3.0" /></a>
+    <a href="https://docs.gryt.chat"><img src="https://img.shields.io/badge/docs-docs.gryt.chat-968FF8?style=flat-square" alt="Docs" /></a>
+  </p>
 </div>
 
 <br />
