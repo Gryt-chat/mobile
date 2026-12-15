@@ -1,6 +1,8 @@
 import {
+  asIdentityScope,
   decideSealing,
   type DmKeyPair,
+  getPeerPin,
   openAttachment,
   openForConversation,
   type OpenedMessage,
@@ -11,8 +13,10 @@ import {
 } from "@gryt/crypto";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { sealedBySender } from "../chat/sealedSender";
 import { dmKeyPairFor } from "../identity/dmKeys";
 import { useMembers } from "./MembersProvider";
+import { peerPinStore } from "./peerPins";
 import { dmScopeFor } from "./pins";
 import { sealPending } from "../chat/sealingNotice";
 
@@ -47,9 +51,9 @@ export interface ConversationSealing {
   openFile: (ciphertext: Uint8Array, meta: SealedAttachmentKey) => Uint8Array;
   /**
    * Null means there is no wrapped key for us. Throws when a key is there and does
-   * not open. `attachments` comes back here rather than behind a second call.
+   * not open, or isn't the sender's. Undefined until member keys are evaluated.
    */
-  open: (sealed: string) => Promise<OpenedMessage | null>;
+  open: ((sealed: string, senderId?: string | null) => Promise<OpenedMessage | null>) | undefined;
   /** A DM whose own key or member id is still loading: hold the send. */
   pending: boolean;
 }
@@ -152,17 +156,32 @@ export function useConversationSealing({
   );
 
   const open = useCallback(
-    async (sealed: string) => {
-      if (!keys || !conversationId || !myServerUserId) return null;
-      return openForConversation({
+    async (sealed: string, senderId?: string | null) => {
+      if (!keys || !conversationId || !myServerUserId || !host) return null;
+      const opened = await openForConversation({
         sealed,
         conversationId,
         memberId: myServerUserId,
         recipientKeys: keys,
       });
+      const scope = asIdentityScope(await dmScopeFor(host));
+      const self = { memberId: myServerUserId, publicKey: keys.publicKey };
+      if (opened && !sealedBySender(sealed, senderId, self, (id) => getPeerPin(peerPinStore, scope, id)?.dmPublicKey)) {
+        throw new Error("Sealed with a key that isn't the sender's.");
+      }
+      return opened;
     },
-    [keys, conversationId, myServerUserId],
+    [keys, conversationId, myServerUserId, host],
   );
 
-  return { decision, seal, sealFile, openFile, open, pending: sealPending(members, keys, myServerUserId) };
+  // Pins come from evaluating the member list, and a row opened before that would read as forged.
+  const evaluated = Object.keys(keyStates).length > 0;
+  return {
+    decision,
+    seal,
+    sealFile,
+    openFile,
+    open: evaluated ? open : undefined,
+    pending: sealPending(members, keys, myServerUserId),
+  };
 }
