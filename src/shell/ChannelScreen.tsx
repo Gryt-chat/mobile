@@ -1015,7 +1015,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           onSendCopy={
             mlsSource && id
               ? async () => {
-                  const older = socket ? await openedSealedHistory((before) => fetchOlder(socket, id, before), sealing.open) : [];
+                  const older = socket ? await openedSealedHistory((before) => fetchOlder(socket, id, before), sealing.open ?? (async () => null)) : [];
                   return shareHistory(mlsSource, (await openLocalArchive()).messages, id, peerId, older);
                 }
               : undefined

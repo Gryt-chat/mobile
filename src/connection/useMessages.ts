@@ -134,7 +134,7 @@ export interface MessagesOptions {
    * Open an envelope, or null when there is no wrapped key for us. Throws when a
    * key is there and does not open — see `sealedState`.
    */
-  open?: (sealed: string) => Promise<OpenedMessage | null>;
+  open?: (sealed: string, senderId?: string | null) => Promise<OpenedMessage | null>;
   /**
    * Turn a downloaded attachment back into its bytes. Absent for a channel.
    * Throws when the bytes will not open, which for a file has no ordinary cause.
@@ -244,25 +244,19 @@ export function useMessages(
         try {
           // `{ text, attachments }` since attachments could be sealed. Only the
           // text is drawn here; the files still go up in the clear.
-          const opened = await open(message.sealed as string);
+          const opened = await open(message.sealed as string, message.sender_server_id);
           // Null is no wrapped key for us: a message from before we joined the
           // conversation. Permanent, ordinary, and not an error.
           if (!opened) {
             return { id: message.message_id, text: null, state: "locked" as const, enriched: null };
           }
 
-          /*
-           * The files, decrypted onto disk where an `Image` can reach them. Here
-           * rather than in the row; `allSettled`, so one bad file is not fatal.
-           */
-          const fileIds = message.attachments ?? [];
+          // The files, decrypted onto disk where an `Image` can reach them; `allSettled`, so one bad file isn't fatal.
+          // A file the envelope doesn't name came from the server alone, so it isn't shown (GRYT-2733).
+          const fileIds = (message.attachments ?? []).filter((id) => opened.attachments[id]);
           const settled = await Promise.allSettled(
             fileIds.map(async (fileId) => {
               const key = opened.attachments[fileId];
-              // No key means it went up in the clear, which is every attachment
-              // sent before this shipped. The server's own metadata describes it.
-              if (!key) return null;
-
               const localUri = await materialiseSealedAttachment({
                 url: attachmentUrl(options.host ?? "", fileId),
                 fileId,
@@ -276,16 +270,15 @@ export function useMessages(
           const enriched = fileIds.map((fileId, i) => {
             const result = settled[i];
             if (result.status === "fulfilled" && result.value) return result.value;
-            // Either it was never sealed, or it would not open. Fall back to what
-            // the server says — visibly broken rather than invisibly absent.
-            return message.enriched_attachments?.[i] ?? { file_id: fileId };
+            // It would not open. Fall back to what the server says, visibly broken rather than absent.
+            return message.enriched_attachments?.find((a) => a.file_id === fileId) ?? { file_id: fileId };
           });
 
           return {
             id: message.message_id,
             text: opened.text,
             state: "open" as const,
-            enriched: enriched.length > 0 ? enriched : null,
+            enriched,
           };
         } catch {
           // A key that is there and does not open. Tampering, or the wrong
@@ -303,7 +296,9 @@ export function useMessages(
             ...m,
             text: result.text,
             sealedState: result.state,
-            ...(result.enriched ? { enriched_attachments: result.enriched } : null),
+            ...(result.enriched
+              ? { enriched_attachments: result.enriched, attachments: result.enriched.map((a) => a.file_id) }
+              : null),
           };
         }),
       );

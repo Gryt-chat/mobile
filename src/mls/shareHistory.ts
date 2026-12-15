@@ -25,7 +25,7 @@ const FETCH_GAP_MS = 700;
 /** The server's sealed messages this phone can still open, for a peer whose own key is gone (GRYT-2139). */
 export async function openedSealedHistory(
   fetchOlder: (before: string | undefined) => Promise<{ items: ReencryptCandidate[]; hasMore: boolean }>,
-  open: (sealed: string) => Promise<OpenedMessage | null>,
+  open: (sealed: string, senderId: string) => Promise<OpenedMessage | null>,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<MlsHistoryEntry[]> {
   const out: MlsHistoryEntry[] = [];
@@ -34,7 +34,7 @@ export async function openedSealedHistory(
     const { items, hasMore } = await fetchOlder(before);
     for (const m of items) {
       if (!m.sealed) continue;
-      const opened = await open(m.sealed).catch(() => null);
+      const opened = await open(m.sealed, m.sender_server_id).catch(() => null);
       if (!opened) continue;
       out.push({
         id: m.message_id,
