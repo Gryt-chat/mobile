@@ -120,7 +120,8 @@ function setup(opts: { history?: HistoryRecord[]; sinkFails?: boolean } = {}) {
     await until(() => n.state.pairing.phase === "showing");
     const showing = n.state.pairing as Extract<PhoneNewDevice["state"]["pairing"], { phase: "showing" }>;
     a.claim({ qr: showing.qr });
-    await until(() => a.state.phase === "confirming");
+    await until(() => a.state.phase === "confirming" && n.state.pairing.phase === "comparing");
+    n.match();
   }
 
   return { relay, keycloak, writes, asked, added, kept, n, a, until, toEmoji };
