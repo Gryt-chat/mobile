@@ -174,7 +174,7 @@ function Step({ link, state, restart }: { link: PhoneNewDevice; state: PhoneNewD
     case "showing":
       return <Showing qr={pairing.qr} code={pairing.code} renewed={renewedText(pairing.renewed)} cancel={() => void link.cancel()} />;
     case "comparing":
-      return <Comparing emoji={pairing.emoji} link={link} />;
+      return <Comparing emoji={pairing.emoji} matched={pairing.matched} link={link} />;
     case "signing_in":
       return <NewDeviceSteps state={state} />;
     case "ended":
@@ -224,11 +224,11 @@ function Showing({ qr, code, renewed, cancel }: { qr: string; code: string; rene
   );
 }
 
-function Comparing({ emoji, link }: { emoji: readonly PairingEmoji[]; link: PhoneNewDevice }) {
+function Comparing({ emoji, matched, link }: { emoji: readonly PairingEmoji[]; matched: boolean; link: PhoneNewDevice }) {
   const theme = useTheme();
   return (
     <View style={{ gap: theme.space(4) }}>
-      <Paragraph>Approve on your other device if it shows the same four.</Paragraph>
+      <Paragraph>If your other device shows the same four, tap They match here and Approve there.</Paragraph>
       <View
         accessible
         accessibilityLabel={`Emoji: ${emoji.map((e) => e.name).join(", ")}`}
@@ -247,7 +247,9 @@ function Comparing({ emoji, link }: { emoji: readonly PairingEmoji[]; link: Phon
           </View>
         ))}
       </View>
+      {matched ? <Paragraph>Waiting for your other device…</Paragraph> : null}
       <View style={{ gap: theme.space(2) }}>
+        {matched ? null : <Button onPress={() => link.match()}>They match</Button>}
         <Button tone="neutral" onPress={() => void link.mismatch()}>
           They don't match
         </Button>

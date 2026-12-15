@@ -53,7 +53,8 @@ describe.skipIf(!RELAY)("the phone being linked through a real relay", () => {
       await until(() => n.state.pairing.phase === "showing");
       const showing = n.state.pairing as { qr: string; code: string };
       a.claim(by === "qr" ? { qr: showing.qr } : { code: showing.code });
-      await until(() => a.state.phase === "confirming");
+      await until(() => a.state.phase === "confirming" && n.state.pairing.phase === "comparing");
+      n.match();
       a.approve(
         {
           seed: Uint8Array.from({ length: 32 }, (_, i) => i + 11),

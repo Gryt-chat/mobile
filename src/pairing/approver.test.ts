@@ -115,7 +115,8 @@ function setup(
     await until(() => n.state.phase === "showing");
     const { qr } = n.state as Extract<NewDeviceState, { phase: "showing" }>;
     a.claim({ qr });
-    await until(() => a.state.pairing.phase === "confirming");
+    await until(() => a.state.pairing.phase === "confirming" && n.state.phase === "comparing");
+    n.match();
     return qr;
   }
 

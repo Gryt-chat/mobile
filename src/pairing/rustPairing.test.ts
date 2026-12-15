@@ -146,6 +146,27 @@ describe("createRustNewDevice", () => {
     expect(core.closed()).toBe(true);
   });
 
+  it("tells the core They match, and only while comparing (GRYT-2734)", () => {
+    const core = fakeCore();
+    const link = createRustNewDevice({
+      relayOrigin: "https://id.example",
+      ownRelay: true,
+      device: DEVICE,
+      commit: async () => {},
+      deviceOn: async () => null,
+      keepHistory: async () => {},
+      open: core.open,
+    });
+    link.start();
+    link.match();
+    expect(core.sent.some((c) => c.type === "link_match")).toBe(false);
+    core.emit({ type: "link", phase: "comparing", emoji: [], deadline: 1 });
+    expect(link.state.pairing).toMatchObject({ phase: "comparing", matched: false });
+    link.match();
+    expect(core.sent.at(-1)).toEqual({ type: "link_match" });
+    expect(link.state.pairing).toMatchObject({ phase: "comparing", matched: true });
+  });
+
   it("tells the core when the app couldn't keep the link, and stops on a mismatch", async () => {
     const core = fakeCore();
     const link = createRustNewDevice({

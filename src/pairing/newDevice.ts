@@ -55,6 +55,8 @@ export interface PhoneNewDevice {
   start(): void;
   cancel(): Promise<void>;
   mismatch(): Promise<void>;
+  /** "They match": nothing from the other device is kept until this. */
+  match(): void;
 }
 
 const JOIN_TIMEOUT_MS = 90_000;
@@ -144,6 +146,9 @@ export function createPhoneNewDevice(options: PhoneNewDeviceOptions): PhoneNewDe
     mismatch: async () => {
       abort.abort();
       await pairing.mismatch();
+    },
+    match: () => {
+      if (pairing.state.phase === "comparing") pairing.match();
     },
   };
 }

@@ -165,6 +165,7 @@ export type RustCommand =
   | { type: "link_history_kept"; ok: boolean; message?: string }
   | { type: "link_ready"; devices: { host: string; device_id: string }[] }
   | { type: "link_stop" | "approve_stop"; reason: "cancelled" | "mismatch" }
+  | { type: "link_match" }
   | ({ type: "approve_start"; relay: string } & ({ qr: string } | { code: string }))
   | { type: "approve"; envelope: string; access_token?: string };
 

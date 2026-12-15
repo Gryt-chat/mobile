@@ -70,6 +70,7 @@ function linkState(e: LinkEvent): NewDeviceState {
         phase: "comparing",
         emoji: e.emoji ?? [],
         deadline: e.deadline ?? 0,
+        matched: false,
       };
     case "signing_in":
       return { phase: "signing_in", username: e.username ?? "", from };
@@ -249,6 +250,11 @@ export function createRustNewDevice(
     async mismatch() {
       abort.abort();
       session?.send({ type: "link_stop", reason: "mismatch" });
+    },
+    match() {
+      if (state.pairing.phase !== "comparing") return;
+      session?.send({ type: "link_match" });
+      set({ pairing: { ...state.pairing, matched: true } });
     },
   };
 }
