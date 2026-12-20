@@ -72,6 +72,7 @@ export type RustEvent =
   | { type: "history"; conversation_id: string | null; has_more: boolean | null; messages: RustMessage[] }
   | { type: "refused" | "identity_refused" | "error"; message: string }
   | { type: "dropped"; error: string; misses: number; gave_up: boolean }
+  | { type: "crashed"; error: string }
   | { type: "connecting" | "members" | "dms" | "pong" }
   | RustVoiceEvent
   | RustPairingEvent;

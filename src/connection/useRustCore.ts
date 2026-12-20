@@ -82,6 +82,13 @@ export function useRustCore(host: string | null, nickname: string, secure: boole
         fire("chat:history", { conversation_id: id, items, hasMore: event.has_more === true });
       } else if (event.type === "refused" || event.type === "identity_refused" || event.type === "error") {
         console.warn("[rust-core]", event);
+      } else if (event.type === "crashed") {
+        console.warn("[rust-core] the core stopped on an internal error, so the JS connection takes over:", event.error);
+        cancelled = true;
+        opened?.close();
+        opened = null;
+        setSession(null);
+        setChannels(null);
       }
     };
     let opened: RustSession | null = null;
