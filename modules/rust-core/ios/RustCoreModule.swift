@@ -1,3 +1,4 @@
+import CryptoKit
 import ExpoModulesCore
 #if canImport(GrytFFI)
 @_implementationOnly import GrytFFI
@@ -71,8 +72,30 @@ public final class RustCoreModule: Module {
       self.seed = seed
     }
 
+    // The file name is a hash of the key, so no key can name a path outside dir.
     func url(_ key: UnsafePointer<CChar>) -> URL {
-      dir.appendingPathComponent(String(cString: key))
+      let name = SHA256.hash(data: Data(String(cString: key).utf8)).map { String(format: "%02x", $0) }.joined()
+      return dir.appendingPathComponent(name)
+    }
+
+    // The file a key was kept in before it was hashed: only a regular file inside dir.
+    func legacy(_ key: UnsafePointer<CChar>) -> URL? {
+      let root = dir.standardizedFileURL.path + "/"
+      let url = dir.appendingPathComponent(String(cString: key)).standardizedFileURL
+      var isDir: ObjCBool = false
+      let file = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
+      return url.path.hasPrefix(root) && file ? url : nil
+    }
+
+    func migrate(_ key: UnsafePointer<CChar>) {
+      let url = url(key)
+      guard !FileManager.default.fileExists(atPath: url.path), let old = legacy(key) else { return }
+      try? FileManager.default.moveItem(at: old, to: url)
+    }
+
+    func remove(_ url: URL) -> Bool {
+      guard FileManager.default.fileExists(atPath: url.path) else { return true }
+      return (try? FileManager.default.removeItem(at: url)) != nil
     }
 
     static func of(_ ctx: UnsafeMutableRawPointer?) -> Store {
@@ -84,7 +107,9 @@ public final class RustCoreModule: Module {
         ctx: Unmanaged.passUnretained(self).toOpaque(),
         get: { ctx, key, out in
           guard let key else { return -1 }
-          let url = Store.of(ctx).url(key)
+          let store = Store.of(ctx)
+          store.migrate(key)
+          let url = store.url(key)
           guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
           guard let data = try? Data(contentsOf: url) else { return -1 }
           data.withUnsafeBytes { gryt_value_set(out, $0.bindMemory(to: UInt8.self).baseAddress, data.count) }
@@ -92,11 +117,12 @@ public final class RustCoreModule: Module {
         },
         put: { ctx, key, bytes, len in
           guard let key else { return -1 }
-          let url = Store.of(ctx).url(key)
+          let store = Store.of(ctx)
+          let url = store.url(key)
           let data = bytes.map { Data(bytes: $0, count: len) } ?? Data()
           do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            if let old = store.legacy(key) { _ = store.remove(old) }
             return 0
           } catch {
             return -1
@@ -104,9 +130,10 @@ public final class RustCoreModule: Module {
         },
         delete_key: { ctx, key in
           guard let key else { return -1 }
-          let url = Store.of(ctx).url(key)
-          guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
-          return (try? FileManager.default.removeItem(at: url)) != nil ? 0 : -1
+          let store = Store.of(ctx)
+          let gone = store.remove(store.url(key))
+          let oldGone = store.legacy(key).map(store.remove) ?? true
+          return gone && oldGone ? 0 : -1
         },
         get_seed: { ctx, out in
           Store.of(ctx).seed.withUnsafeBufferPointer { gryt_value_set(out, $0.baseAddress, $0.count) }
