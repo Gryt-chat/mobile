@@ -78,13 +78,14 @@ public final class RustCoreModule: Module {
       return dir.appendingPathComponent(name)
     }
 
-    // The file a key was kept in before it was hashed: only a regular file inside dir.
+    // The file a key was kept in before it was hashed: a regular file inside dir that isn't another key's hashed file.
     func legacy(_ key: UnsafePointer<CChar>) -> URL? {
       let root = dir.standardizedFileURL.path + "/"
       let url = dir.appendingPathComponent(String(cString: key)).standardizedFileURL
       var isDir: ObjCBool = false
       let file = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
-      return url.path.hasPrefix(root) && file ? url : nil
+      let hashed = url.deletingLastPathComponent().path + "/" == root && url.lastPathComponent.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
+      return url.path.hasPrefix(root) && file && !hashed ? url : nil
     }
 
     func migrate(_ key: UnsafePointer<CChar>) {
