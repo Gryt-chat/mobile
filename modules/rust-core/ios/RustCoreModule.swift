@@ -109,8 +109,9 @@ public final class RustCoreModule: Module {
           guard let key else { return -1 }
           let store = Store.of(ctx)
           store.migrate(key)
-          let url = store.url(key)
-          guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
+          let hashed = store.url(key)
+          // A move that failed still reads the old file, so a stuck migration isn't a missing key.
+          guard let url = FileManager.default.fileExists(atPath: hashed.path) ? hashed : store.legacy(key) else { return 0 }
           guard let data = try? Data(contentsOf: url) else { return -1 }
           data.withUnsafeBytes { gryt_value_set(out, $0.bindMemory(to: UInt8.self).baseAddress, data.count) }
           return 0
