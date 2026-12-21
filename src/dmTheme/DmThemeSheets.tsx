@@ -398,7 +398,7 @@ function Custom({
   const pv = dmThemeLook(pvTheme, pvMode);
   const pvSurface = dmThemeTokens(pvTheme, pvMode).surface ?? pvBase.color.surface;
   const pvParts = usePatternOf(draft.pattern, host);
-  const pvXml = draft.pattern ? patternXml(draft.pattern, pvMode, { surface: pvSurface, muted: pvBase.color.muted }, pvParts) : null;
+  const pvXml = draft.pattern ? patternXml(draft.pattern, pvMode, { surface: pvSurface, muted: dmThemeTokens(pvTheme, pvMode).muted ?? pvBase.color.muted }, pvParts) : null;
   const pvPill = draft.pattern ? backdropOf(pvSurface, pvMode) : "transparent";
   const [pvSize, setPvSize] = useState({ width: 0, height: 0 });
 
