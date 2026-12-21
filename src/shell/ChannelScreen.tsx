@@ -179,7 +179,9 @@ import { ShieldSlashIcon } from "phosphor-react-native/src/icons/ShieldSlash";
 import { PinnedMessagesIcon } from "../ui/PinnedMessagesIcon";
 import { reportToast } from "../chat/reportToast";
 import { COMPATIBLE_PHOTOS } from "../chat/photoPicker";
-import { themeOf } from "../dmTheme/dmTheme";
+import type { DmTheme } from "@gryt/core";
+import { paint, sameTheme, themeLine, themeName, themeOf } from "../dmTheme/dmTheme";
+import { DmThemeSheets } from "../dmTheme/DmThemeSheets";
 import { ChatBackdrop, useDmBackdrop, useDmBubbles, useDmThemeOverride, type DmBubbles } from "../dmTheme/useDmTheme";
 
 /** A row's list key: a draft's nonce, carried to the server's copy, so sending doesn't remount it. */
@@ -276,7 +278,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
    * The direct message being read, when this id is one. A DM reuses this
    * screen; what differs is the name, which is not in `state.channels`.
    */
-  const { conversations: directConversations, loaded: directsLoaded, updateGroup, addToGroup, leaveGroup } = useDirectMessages();
+  const { conversations: directConversations, loaded: directsLoaded, updateGroup, addToGroup, leaveGroup, setTheme, errorAt: dmErrorAt } = useDirectMessages();
   const [infoOpen, setInfoOpen] = useState(false);
   const [groupSettings, setGroupSettings] = useState(false);
   // The dummy conversations only exist on the Messages tab, so in that mode they're found there.
@@ -285,9 +287,36 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
     ?? (fakeDmsOn ? fakeEntries.find((e) => e.conversation.conversation_id === id)?.conversation : undefined);
   const isDirect = Boolean(direct);
 
-  const shownTheme = isDirect ? themeOf(direct) : null;
+  /* The theme drawn: a pick in the open sheet, or one just sent until the server echoes it,
+     else what the conversation wears. `undefined` means no pick. */
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [liveTheme, setLiveTheme] = useState<DmTheme | null | undefined>(undefined);
+  const [themeLines, setThemeLines] = useState<string[]>([]);
+  const storedTheme = themeOf(direct);
+  const storedKey = JSON.stringify(storedTheme);
+  const picking = liveTheme === undefined ? storedTheme : liveTheme;
+  const shownTheme = isDirect ? picking : null;
   useDmThemeOverride(shownTheme, focused);
   const dmBubbles = useDmBubbles(shownTheme);
+  const sentTheme = useRef<string | null>(null);
+  const seenTheme = useRef({ id, key: storedKey });
+  useEffect(() => {
+    if (seenTheme.current.id !== id) {
+      seenTheme.current = { id, key: storedKey };
+      setThemeLines([]);
+      setLiveTheme(undefined);
+      return;
+    }
+    if (seenTheme.current.key === storedKey) return;
+    seenTheme.current.key = storedKey;
+    if (!themeOpen) setLiveTheme(undefined);
+    // Ours echoing back says nothing new; anyone else's change in a pair is theirs.
+    if (sentTheme.current === storedKey) sentTheme.current = null;
+    else if (direct?.kind === "dm") setThemeLines((l) => [...l, themeLine(direct.other.nickname, storedTheme)]);
+  }, [id, storedKey, storedTheme, themeOpen, direct]);
+  useEffect(() => {
+    if (dmErrorAt && !themeOpen) setLiveTheme(undefined);
+  }, [dmErrorAt, themeOpen]);
 
   /** The header's presence, off the members drawer's own map. Nobody in it
       draws nothing, rather than guessing offline (GRYT-1467). */
@@ -898,10 +927,15 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           onStartReached={detached ? loadNewer : undefined}
           onStartReachedThreshold={0.4}
           ListHeaderComponent={
-            loadingNewer ? (
-              <View style={{ paddingVertical: theme.space(4) }}>
-                <Spinner color={theme.color.muted} />
-              </View>
+            loadingNewer || themeLines.length > 0 ? (
+              <>
+                {loadingNewer ? (
+                  <View style={{ paddingVertical: theme.space(4) }}>
+                    <Spinner color={theme.color.muted} />
+                  </View>
+                ) : null}
+                <ThemeLines lines={themeLines} />
+              </>
             ) : undefined
           }
           onEndReachedThreshold={0.4}
@@ -1124,6 +1158,14 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           onEditGroup={direct.kind === "group" ? () => { setInfoOpen(false); setGroupSettings(true); } : undefined}
           onLeave={direct.kind === "group" ? () => { setInfoOpen(false); leaveGroup(direct.conversation_id); } : undefined}
           onImport={direct.kind === "dm" ? () => { setInfoOpen(false); setImportOpen(true); } : undefined}
+          themeRow={{
+            name: themeName(shownTheme),
+            swatch: shownTheme ? dmBubbles?.sent ?? paint(shownTheme.sent) : { backgroundColor: theme.color.accent },
+            onPress: () => {
+              setInfoOpen(false);
+              setThemeOpen(true);
+            },
+          }}
           askedBy={
             direct.kind === "dm"
             && messages.some((m) => m.imported_from && m.sender_server_id === peerId)
@@ -1131,6 +1173,28 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
               ? direct.other.nickname
               : undefined
           }
+        />
+      ) : null}
+      {isDirect && direct ? (
+        <DmThemeSheets
+          open={themeOpen}
+          current={storedTheme}
+          host={host || null}
+          onLive={setLiveTheme}
+          onDone={(picked, changed) => {
+            setThemeOpen(false);
+            if (!changed) {
+              setLiveTheme(undefined);
+              return;
+            }
+            if (sameTheme(picked, storedTheme)) setLiveTheme(undefined);
+            else {
+              sentTheme.current = JSON.stringify(picked);
+              setLiveTheme(picked);
+              setTheme(direct.conversation_id, picked);
+            }
+            setThemeLines((l) => [...l, themeLine("You", picked)]);
+          }}
         />
       ) : null}
       {direct?.kind === "dm" && peerId ? (
@@ -2486,6 +2550,24 @@ function FailedNotice({
           </Text>
         )}
       </Pressable>
+    </View>
+  );
+}
+
+/** "You changed the theme to Tide": this visit's changes, under the newest message. */
+function ThemeLines({ lines }: { lines: string[] }) {
+  const theme = useTheme();
+  const pill = useDmBackdrop();
+  return (
+    <View style={{ alignItems: "center", gap: 6, paddingTop: theme.space(2) }}>
+      {lines.map((line, i) => (
+        <Text
+          key={i}
+          style={{ color: theme.color.muted, fontSize: 13, textAlign: "center", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden", backgroundColor: pill ?? "transparent" }}
+        >
+          {line}
+        </Text>
+      ))}
     </View>
   );
 }
