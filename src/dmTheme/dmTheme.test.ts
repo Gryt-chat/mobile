@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, DM_THEME_PRESETS, dmThemeOfPreset, parseDmTheme } from "@gryt/core";
 
-import { DEFAULT_DRAFT, draftOf, draftTheme, patternXml, readableDraft, shade, themeLine, themeName, themeOf } from "./dmTheme";
+import { DEFAULT_DRAFT, draftOf, draftTheme, patternXml, readableDraft, shade, themeName, themeOf } from "./dmTheme";
 
 describe("a conversation's theme on the phone", () => {
   it("reads the theme off a conversation, and none as Default", () => {
@@ -9,8 +9,6 @@ describe("a conversation's theme on the phone", () => {
     expect(themeOf({ theme: tide })?.id).toBe("tide");
     expect(themeOf({})).toBeNull();
     expect(themeName(null)).toBe("Default");
-    expect(themeLine("You", tide)).toBe("You changed the theme to Tide");
-    expect(themeLine("Mira", draftTheme(DEFAULT_DRAFT, "#222222"))).toBe("Mira changed the theme");
   });
 
   it("stores a custom draft the server and core accept, and opens it again the same", () => {

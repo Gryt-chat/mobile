@@ -180,7 +180,7 @@ import { PinnedMessagesIcon } from "../ui/PinnedMessagesIcon";
 import { reportToast } from "../chat/reportToast";
 import { COMPATIBLE_PHOTOS } from "../chat/photoPicker";
 import type { DmTheme } from "@gryt/core";
-import { paint, sameTheme, themeLine, themeName, themeOf } from "../dmTheme/dmTheme";
+import { paint, sameTheme, themeName, themeOf } from "../dmTheme/dmTheme";
 import { DmThemeSheets } from "../dmTheme/DmThemeSheets";
 import { ChatBackdrop, useDmBackdrop, useDmBubbles, useDmThemeOverride, type DmBubbles } from "../dmTheme/useDmTheme";
 
@@ -291,29 +291,19 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
      else what the conversation wears. `undefined` means no pick. */
   const [themeOpen, setThemeOpen] = useState(false);
   const [liveTheme, setLiveTheme] = useState<DmTheme | null | undefined>(undefined);
-  const [themeLines, setThemeLines] = useState<string[]>([]);
   const storedTheme = themeOf(direct);
   const storedKey = JSON.stringify(storedTheme);
   const picking = liveTheme === undefined ? storedTheme : liveTheme;
   const shownTheme = isDirect ? picking : null;
   useDmThemeOverride(shownTheme, focused);
   const dmBubbles = useDmBubbles(shownTheme);
-  const sentTheme = useRef<string | null>(null);
   const seenTheme = useRef({ id, key: storedKey });
   useEffect(() => {
-    if (seenTheme.current.id !== id) {
-      seenTheme.current = { id, key: storedKey };
-      setThemeLines([]);
-      setLiveTheme(undefined);
-      return;
-    }
-    if (seenTheme.current.key === storedKey) return;
-    seenTheme.current.key = storedKey;
-    if (!themeOpen) setLiveTheme(undefined);
-    // Ours echoing back says nothing new; anyone else's change in a pair is theirs.
-    if (sentTheme.current === storedKey) sentTheme.current = null;
-    else if (direct?.kind === "dm") setThemeLines((l) => [...l, themeLine(direct.other.nickname, storedTheme)]);
-  }, [id, storedKey, storedTheme, themeOpen, direct]);
+    const moved = seenTheme.current.id !== id;
+    if (!moved && seenTheme.current.key === storedKey) return;
+    seenTheme.current = { id, key: storedKey };
+    if (moved || !themeOpen) setLiveTheme(undefined);
+  }, [id, storedKey, themeOpen]);
   useEffect(() => {
     if (dmErrorAt && !themeOpen) setLiveTheme(undefined);
   }, [dmErrorAt, themeOpen]);
@@ -927,15 +917,10 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           onStartReached={detached ? loadNewer : undefined}
           onStartReachedThreshold={0.4}
           ListHeaderComponent={
-            loadingNewer || themeLines.length > 0 ? (
-              <>
-                {loadingNewer ? (
-                  <View style={{ paddingVertical: theme.space(4) }}>
-                    <Spinner color={theme.color.muted} />
-                  </View>
-                ) : null}
-                <ThemeLines lines={themeLines} />
-              </>
+            loadingNewer ? (
+              <View style={{ paddingVertical: theme.space(4) }}>
+                <Spinner color={theme.color.muted} />
+              </View>
             ) : undefined
           }
           onEndReachedThreshold={0.4}
@@ -1189,11 +1174,9 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
             }
             if (sameTheme(picked, storedTheme)) setLiveTheme(undefined);
             else {
-              sentTheme.current = JSON.stringify(picked);
               setLiveTheme(picked);
               setTheme(direct.conversation_id, picked);
             }
-            setThemeLines((l) => [...l, themeLine("You", picked)]);
           }}
         />
       ) : null}
@@ -2550,24 +2533,6 @@ function FailedNotice({
           </Text>
         )}
       </Pressable>
-    </View>
-  );
-}
-
-/** "You changed the theme to Tide": this visit's changes, under the newest message. */
-function ThemeLines({ lines }: { lines: string[] }) {
-  const theme = useTheme();
-  const pill = useDmBackdrop();
-  return (
-    <View style={{ alignItems: "center", gap: 6, paddingTop: theme.space(2) }}>
-      {lines.map((line, i) => (
-        <Text
-          key={i}
-          style={{ color: theme.color.muted, fontSize: 13, textAlign: "center", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: "hidden", backgroundColor: pill ?? "transparent" }}
-        >
-          {line}
-        </Text>
-      ))}
     </View>
   );
 }
