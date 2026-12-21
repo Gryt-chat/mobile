@@ -36,11 +36,6 @@ export function sameTheme(a: DmTheme | null, b: DmTheme | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** "You changed the theme to Sunset". A custom one has no name to give. */
-export function themeLine(who: string, theme: DmTheme | null): string {
-  return theme && !dmThemePreset(theme.id) ? `${who} changed the theme` : `${who} changed the theme to ${themeName(theme)}`;
-}
-
 /** What Custom edits. The other mode is derived from it, as core does for any custom theme. */
 export interface CustomDraft {
   kind: "solid" | "gradient";

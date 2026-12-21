@@ -641,7 +641,7 @@ function Choice({ label, on = false, onPress }: { label: string; on?: boolean; o
 }
 
 /** Swatches to tap, and a hex field for anything else. */
-function ColourPick({ label, value, onPick }: { label: string; value: string | undefined; onPick: (hex: string) => void }) {
+export function ColourPick({ label, value, onPick }: { label: string; value: string | undefined; onPick: (hex: string) => void }) {
   const theme = useTheme();
   const [typed, setTyped] = useState(value ?? "");
   useEffect(() => setTyped(value ?? ""), [value]);

@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 
+import type { DmTheme } from "@gryt/core";
+
 import { useServerConnection } from "./ConnectionsProvider";
 import { promoteConversation, type DirectConversation } from "./directMessages";
 
@@ -44,6 +46,8 @@ export interface DirectMessages {
   ) => void;
   /** Put somebody into a group. Anybody in it may. */
   addToGroup: (conversationId: string, targetServerUserId: string) => void;
+  /** Everyone in it sees the change. Null goes back to the default look. */
+  setTheme: (conversationId: string, theme: DmTheme | null) => void;
   /** Leave for good. Not hiding — nothing brings this one back. */
   leaveGroup: (conversationId: string) => void;
   /** The last refusal the server sent, for a screen that wants to say why. */
@@ -183,6 +187,7 @@ export function DirectMessagesProvider({
       addToGroup: (conversationId, targetServerUserId) =>
         send("dm:group:add", { conversationId, targetServerUserId }),
       leaveGroup: (conversationId) => send("dm:group:leave", { conversationId }),
+      setTheme: (conversationId, theme) => send("dm:theme:set", { conversationId, theme }),
       error,
       errorAt,
       dmsAllowed,

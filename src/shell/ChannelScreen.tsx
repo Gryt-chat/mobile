@@ -179,7 +179,9 @@ import { ShieldSlashIcon } from "phosphor-react-native/src/icons/ShieldSlash";
 import { PinnedMessagesIcon } from "../ui/PinnedMessagesIcon";
 import { reportToast } from "../chat/reportToast";
 import { COMPATIBLE_PHOTOS } from "../chat/photoPicker";
-import { themeOf } from "../dmTheme/dmTheme";
+import type { DmTheme } from "@gryt/core";
+import { paint, sameTheme, themeName, themeOf } from "../dmTheme/dmTheme";
+import { DmThemeSheets } from "../dmTheme/DmThemeSheets";
 import { ChatBackdrop, useDmBackdrop, useDmBubbles, useDmThemeOverride, type DmBubbles } from "../dmTheme/useDmTheme";
 
 /** A row's list key: a draft's nonce, carried to the server's copy, so sending doesn't remount it. */
@@ -276,7 +278,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
    * The direct message being read, when this id is one. A DM reuses this
    * screen; what differs is the name, which is not in `state.channels`.
    */
-  const { conversations: directConversations, loaded: directsLoaded, updateGroup, addToGroup, leaveGroup } = useDirectMessages();
+  const { conversations: directConversations, loaded: directsLoaded, updateGroup, addToGroup, leaveGroup, setTheme, errorAt: dmErrorAt } = useDirectMessages();
   const [infoOpen, setInfoOpen] = useState(false);
   const [groupSettings, setGroupSettings] = useState(false);
   // The dummy conversations only exist on the Messages tab, so in that mode they're found there.
@@ -285,9 +287,26 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
     ?? (fakeDmsOn ? fakeEntries.find((e) => e.conversation.conversation_id === id)?.conversation : undefined);
   const isDirect = Boolean(direct);
 
-  const shownTheme = isDirect ? themeOf(direct) : null;
+  /* The theme drawn: a pick in the open sheet, or one just sent until the server echoes it,
+     else what the conversation wears. `undefined` means no pick. */
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [liveTheme, setLiveTheme] = useState<DmTheme | null | undefined>(undefined);
+  const storedTheme = themeOf(direct);
+  const storedKey = JSON.stringify(storedTheme);
+  const picking = liveTheme === undefined ? storedTheme : liveTheme;
+  const shownTheme = isDirect ? picking : null;
   useDmThemeOverride(shownTheme, focused);
   const dmBubbles = useDmBubbles(shownTheme);
+  const seenTheme = useRef({ id, key: storedKey });
+  useEffect(() => {
+    const moved = seenTheme.current.id !== id;
+    if (!moved && seenTheme.current.key === storedKey) return;
+    seenTheme.current = { id, key: storedKey };
+    if (moved || !themeOpen) setLiveTheme(undefined);
+  }, [id, storedKey, themeOpen]);
+  useEffect(() => {
+    if (dmErrorAt && !themeOpen) setLiveTheme(undefined);
+  }, [dmErrorAt, themeOpen]);
 
   /** The header's presence, off the members drawer's own map. Nobody in it
       draws nothing, rather than guessing offline (GRYT-1467). */
@@ -1124,6 +1143,14 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           onEditGroup={direct.kind === "group" ? () => { setInfoOpen(false); setGroupSettings(true); } : undefined}
           onLeave={direct.kind === "group" ? () => { setInfoOpen(false); leaveGroup(direct.conversation_id); } : undefined}
           onImport={direct.kind === "dm" ? () => { setInfoOpen(false); setImportOpen(true); } : undefined}
+          themeRow={{
+            name: themeName(shownTheme),
+            swatch: shownTheme ? dmBubbles?.sent ?? paint(shownTheme.sent) : { backgroundColor: theme.color.accent },
+            onPress: () => {
+              setInfoOpen(false);
+              setThemeOpen(true);
+            },
+          }}
           askedBy={
             direct.kind === "dm"
             && messages.some((m) => m.imported_from && m.sender_server_id === peerId)
@@ -1131,6 +1158,26 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
               ? direct.other.nickname
               : undefined
           }
+        />
+      ) : null}
+      {isDirect && direct ? (
+        <DmThemeSheets
+          open={themeOpen}
+          current={storedTheme}
+          host={host || null}
+          onLive={setLiveTheme}
+          onDone={(picked, changed) => {
+            setThemeOpen(false);
+            if (!changed) {
+              setLiveTheme(undefined);
+              return;
+            }
+            if (sameTheme(picked, storedTheme)) setLiveTheme(undefined);
+            else {
+              setLiveTheme(picked);
+              setTheme(direct.conversation_id, picked);
+            }
+          }}
         />
       ) : null}
       {direct?.kind === "dm" && peerId ? (
