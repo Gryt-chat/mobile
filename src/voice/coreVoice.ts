@@ -29,6 +29,8 @@ export function callAfter(was: CoreCallState, event: RustEvent): CoreCallState {
     case "error":
       // A refusal while the core asks for the seat again ends the call too; it won't ask a third time.
       return was.call === "asking" || was.call === "connecting" ? { call: "failed", error: event.message } : was;
+    case "crashed":
+      return was.call === "idle" ? was : { call: "failed", error: "Lost the connection to the server." };
     case "dropped":
       if (event.gave_up) return was.call === "idle" ? was : { call: "failed", error: "Lost the connection to the server." };
       return was.call === "connected" || was.call === "connecting" ? { call: "connecting", error: null } : was;

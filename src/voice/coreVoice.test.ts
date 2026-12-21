@@ -24,6 +24,9 @@ describe("a call on the core", () => {
     const dropped = (gave_up: boolean) => ({ type: "dropped", error: "closed", misses: 1, gave_up }) as const;
     expect(callAfter({ call: "connected", error: null }, dropped(true)).call).toBe("failed");
     expect(callAfter(IDLE_CALL, dropped(false))).toBe(IDLE_CALL);
+    const crashed = { type: "crashed", error: "boom" } as const;
+    expect(callAfter({ call: "connected", error: null }, crashed)).toEqual({ call: "failed", error: "Lost the connection to the server." });
+    expect(callAfter(IDLE_CALL, crashed)).toBe(IDLE_CALL);
   });
 
   it("waits while the core gets the call back, and connects again once the engine starts", () => {
