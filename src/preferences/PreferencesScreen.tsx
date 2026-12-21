@@ -122,6 +122,7 @@ export function PreferencesScreen({ embedded }: { embedded?: boolean } = {}) {
 
         <Group title="Messages">
           <LayoutPicker />
+          <DmThemesRow />
         </Group>
 
         <Group title="Your messages">
@@ -409,6 +410,34 @@ function SoundsRow() {
         </Text>
       </View>
       <Switch checked={sounds} onCheckedChange={setSounds} />
+    </View>
+  );
+}
+
+/** Off, every conversation draws in your own colours. You can still pick a theme, and the others see it. */
+function DmThemesRow() {
+  const theme = useTheme();
+  const { showDmThemes, setShowDmThemes } = useAppearance();
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.space(3),
+        paddingHorizontal: theme.space(4),
+        paddingVertical: theme.space(3),
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={{ color: theme.color.text, fontSize: 16, fontWeight: "500" }}>
+          Show conversation themes
+        </Text>
+        <Text style={{ color: theme.color.muted, fontSize: 13, lineHeight: 18 }}>
+          Turn it off to see every conversation in your own colours.
+        </Text>
+      </View>
+      <Switch checked={showDmThemes} onCheckedChange={setShowDmThemes} accessibilityLabel="Show conversation themes" />
     </View>
   );
 }

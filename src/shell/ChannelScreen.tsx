@@ -179,6 +179,8 @@ import { ShieldSlashIcon } from "phosphor-react-native/src/icons/ShieldSlash";
 import { PinnedMessagesIcon } from "../ui/PinnedMessagesIcon";
 import { reportToast } from "../chat/reportToast";
 import { COMPATIBLE_PHOTOS } from "../chat/photoPicker";
+import { themeOf } from "../dmTheme/dmTheme";
+import { ChatBackdrop, useDmBackdrop, useDmBubbles, useDmThemeOverride, type DmBubbles } from "../dmTheme/useDmTheme";
 
 /** A row's list key: a draft's nonce, carried to the server's copy, so sending doesn't remount it. */
 const rowKey = (row: Row) => row.message.key ?? row.message.message_id;
@@ -282,6 +284,10 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
   const direct = directConversations.find((c) => c.conversation_id === id)
     ?? (fakeDmsOn ? fakeEntries.find((e) => e.conversation.conversation_id === id)?.conversation : undefined);
   const isDirect = Boolean(direct);
+
+  const shownTheme = isDirect ? themeOf(direct) : null;
+  useDmThemeOverride(shownTheme, focused);
+  const dmBubbles = useDmBubbles(shownTheme);
 
   /** The header's presence, off the members drawer's own map. Nobody in it
       draws nothing, rather than guessing offline (GRYT-1467). */
@@ -815,6 +821,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
       <ConnectionNotice state={state} online={online} />
       {unreadJump.pill}
 
+      <ChatBackdrop theme={shownTheme} host={host || null}>
       {loading && (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <Spinner color={theme.color.muted} />
@@ -881,6 +888,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
                 threadMentions={summary ? (threadMentions[host]?.[summary.thread_id]?.count ?? 0) : 0}
                 threadUnread={summary ? (threadUnread[host]?.[summary.thread_id]?.count ?? 0) : 0}
                 details={details}
+                bubbles={dmBubbles}
                 actions={rowActions}
               />
             );
@@ -911,6 +919,7 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           contentContainerStyle={{ paddingVertical: theme.space(3) }}
         />
       )}
+      </ChatBackdrop>
 
       {/* Above the composer and below the list, so what moves when it appears
           is the boundary between the two rather than the composer itself. */}
@@ -1906,6 +1915,7 @@ interface ListRowProps {
   threadMentions: number;
   threadUnread: number;
   details: ServerInfoDetails | undefined;
+  bubbles: DmBubbles | null;
   actions: RowActions;
 }
 
@@ -1943,6 +1953,7 @@ const ListRow = memo(function ListRow(p: ListRowProps) {
           onOpenCard={actions.card}
           onJumpTo={actions.jump}
           details={p.details}
+          dmBubbles={p.bubbles}
         />
       </SwipeToReply>
     </Animated.View>
@@ -1985,6 +1996,7 @@ export function MessageRow({
   onOpenCard,
   onJumpTo,
   details,
+  dmBubbles,
 }: {
   row: Row;
   /** The first message that came in while you were away, which gets the New line. */
@@ -2027,9 +2039,12 @@ export function MessageRow({
   thread?: ReactNode;
   /** This server's roles and yours. Passed in: the connection itself changes on every reconnect. */
   details: ServerInfoDetails | undefined;
+  /** A conversation theme's bubbles, in place of your own colours. */
+  dmBubbles?: DmBubbles | null;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
+  const pill = useDmBackdrop();
   const { message, dayLabel, showHeader, dayFromDiscord, discordEnds } = row;
 
   /* The server announces things in the same stream as people talk, under a sender
@@ -2161,6 +2176,7 @@ export function MessageRow({
             justifyContent: right ? "flex-end" : "flex-start",
             gap: theme.space(2),
             paddingBottom: compact ? 2 : bubbleGap,
+            ...(bubbles && pill ? { alignSelf: right ? "flex-end" : "flex-start", backgroundColor: pill, borderRadius: 999, paddingHorizontal: 8, marginBottom: bubbleGap, paddingBottom: 0 } : null),
           }}
         >
           <Text
@@ -2191,7 +2207,7 @@ export function MessageRow({
             padding: BUBBLE_PAD,
             gap: theme.space(2),
             borderRadius: theme.radius.md + BUBBLE_PAD,
-            backgroundColor: own ? tint(theme.color.accent, theme.color.surfaceRaised) : theme.color.surfaceRaised,
+            ...bubbleFill(own, dmBubbles, theme),
           }}
         >
           {text ? (
@@ -2204,7 +2220,7 @@ export function MessageRow({
               style={{
                 /* Muted, because an announcement is context rather than
                    conversation and should not compete with what people said. */
-                color: system ? theme.color.muted : theme.color.text,
+                color: bubbleInk(own, dmBubbles, theme),
                 ...bodySize,
                 textAlign: right && !bubbles ? "right" : undefined,
               }}
@@ -2349,7 +2365,7 @@ export function MessageRow({
           }}
         >
           <SignInIcon size={14} color={theme.color.muted} weight="bold" />
-          <View style={{ flexShrink: 1 }}>
+          <View style={{ flexShrink: 1, ...(pill ? { backgroundColor: pill, borderRadius: 999, paddingHorizontal: 8 } : null) }}>
             {text ? <MessageMarkdown text={text} mentionable={mentionable} style={{ color: theme.color.muted, fontSize: 14 }} /> : null}
           </View>
           <Text style={{ color: theme.color.muted, fontSize: 12 }}>{time}</Text>
@@ -2476,6 +2492,7 @@ function FailedNotice({
 
 function DayDivider({ label, discord = false }: { label: string; discord?: boolean }) {
   const theme = useTheme();
+  const pill = useDmBackdrop();
   return (
     <View
       style={{
@@ -2488,7 +2505,7 @@ function DayDivider({ label, discord = false }: { label: string; discord?: boole
       }}
     >
       <View style={{ flex: 1, height: 1, backgroundColor: theme.color.border }} />
-      <Text style={{ color: theme.color.muted, fontSize: 12, fontWeight: "600" }}>
+      <Text style={{ color: theme.color.muted, fontSize: 12, fontWeight: "600", ...(pill ? { backgroundColor: pill, borderRadius: 999, overflow: "hidden", paddingHorizontal: 10, paddingVertical: 2 } : null) }}>
         {label}
       </Text>
       {discord ? (
@@ -3331,6 +3348,17 @@ function useKeyboardVisible(): boolean {
 function answerOrFlash(answer: boolean | undefined, flashed: boolean | undefined, theme: ReturnType<typeof useTheme>): string {
   if (answer) return /^#[0-9a-f]{6}$/i.test(theme.color.success) ? `${theme.color.success}1f` : theme.color.surfaceHover;
   return flashed ? tint(theme.color.accent, theme.color.surfaceHover) : "transparent";
+}
+
+/** A bubble in a conversation theme's colours, or in yours: the accent faintly for your own. */
+function bubbleFill(own: boolean, dm: DmBubbles | null | undefined, theme: ReturnType<typeof useTheme>) {
+  if (dm) return own ? dm.sent : { backgroundColor: dm.received };
+  return { backgroundColor: own ? tint(theme.color.accent, theme.color.surfaceRaised) : theme.color.surfaceRaised };
+}
+
+function bubbleInk(own: boolean, dm: DmBubbles | null | undefined, theme: ReturnType<typeof useTheme>): string {
+  if (!dm) return theme.color.text;
+  return own ? dm.sentInk : dm.receivedInk;
 }
 
 function tint(accent: string, fallback: string): string {

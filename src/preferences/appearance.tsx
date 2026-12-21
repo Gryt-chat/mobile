@@ -67,6 +67,7 @@ interface Stored {
   appearance?: AppearancePreference;
   activeThemeId?: string | null;
   customThemes?: SavedTheme[];
+  showDmThemes?: boolean;
 }
 
 export interface Appearance {
@@ -105,6 +106,12 @@ export interface Appearance {
   deleteTheme: (id: string) => void;
   /** `color`/`radius` for `GrytThemeProvider`, or null to leave the library's own. */
   themeOptions: Pick<NativeThemeOptions, "color" | "radius"> | null;
+  /** Whether an open conversation's theme is drawn. Off, every conversation wears yours. */
+  showDmThemes: boolean;
+  setShowDmThemes: (on: boolean) => void;
+  /** The open conversation's colours, laid over the app theme until it closes. */
+  dmTokens: NativeThemeOptions["color"] | null;
+  setDmTokens: (tokens: NativeThemeOptions["color"] | null) => void;
 }
 
 const AppearanceContext = createContext<Appearance | null>(null);
@@ -129,6 +136,8 @@ export function AppearanceProvider({ children }: { children?: ReactNode }) {
     useState<AppearancePreference>(DEFAULT_APPEARANCE);
   const [activeThemeId, setActiveThemeIdState] = useState<string | null>(null);
   const [customThemes, setCustomThemes] = useState<SavedTheme[]>([]);
+  const [showDmThemes, setShowDmThemesState] = useState(true);
+  const [dmTokens, setDmTokens] = useState<NativeThemeOptions["color"] | null>(null);
   const [ready, setReady] = useState(false);
 
   const system = useColorScheme();
@@ -159,6 +168,7 @@ export function AppearanceProvider({ children }: { children?: ReactNode }) {
         if (!cancelled && stored?.appearance && isAppearance(stored.appearance)) {
           setAppearanceState(stored.appearance);
         }
+        if (!cancelled && typeof stored?.showDmThemes === "boolean") setShowDmThemesState(stored.showDmThemes);
         if (!cancelled && Array.isArray(stored?.customThemes)) {
           setCustomThemes(stored.customThemes);
         }
@@ -195,10 +205,11 @@ export function AppearanceProvider({ children }: { children?: ReactNode }) {
         appearance,
         activeThemeId,
         customThemes,
+        showDmThemes,
         ...next,
       } satisfies Stored),
     );
-  }, [messageLayout, ownMessageSide, sounds, messageSound, ringtone, appearance, activeThemeId, customThemes]);
+  }, [messageLayout, ownMessageSide, sounds, messageSound, ringtone, appearance, activeThemeId, customThemes, showDmThemes]);
 
   const setMessageLayout = useCallback((layout: MessageLayout) => {
     setLayout(layout);
@@ -228,6 +239,11 @@ export function AppearanceProvider({ children }: { children?: ReactNode }) {
   const setAppearance = useCallback((next: AppearancePreference) => {
     setAppearanceState(next);
     persist({ appearance: next });
+  }, [persist]);
+
+  const setShowDmThemes = useCallback((on: boolean) => {
+    setShowDmThemesState(on);
+    persist({ showDmThemes: on });
   }, [persist]);
 
   const setActiveThemeId = useCallback((id: string | null) => {
@@ -306,6 +322,10 @@ export function AppearanceProvider({ children }: { children?: ReactNode }) {
       updateTheme,
       deleteTheme,
       themeOptions,
+      showDmThemes,
+      setShowDmThemes,
+      dmTokens,
+      setDmTokens,
     }),
     [
       messageLayout,
@@ -329,6 +349,9 @@ export function AppearanceProvider({ children }: { children?: ReactNode }) {
       updateTheme,
       deleteTheme,
       themeOptions,
+      showDmThemes,
+      setShowDmThemes,
+      dmTokens,
     ],
   );
 

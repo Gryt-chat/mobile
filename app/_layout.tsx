@@ -68,7 +68,7 @@ function Themed() {
   const strip = useSideStrip();
   const foldPane = useFoldPane();
   const overlay = useSheetInsets();
-  const { resolvedAppearance, ready, themeOptions } = useAppearance();
+  const { resolvedAppearance, ready, themeOptions, dmTokens } = useAppearance();
   if (!ready) return null;
 
   const light = resolvedAppearance === "light";
@@ -82,7 +82,7 @@ function Themed() {
       {/* `color`/`radius` are the picked theme's, undefined for Gryt's own. */}
       <GrytThemeProvider
         appearance={resolvedAppearance}
-        color={themeOptions?.color}
+        color={dmTokens ? { ...themeOptions?.color, ...dmTokens } : themeOptions?.color}
         radius={themeOptions?.radius}
         fonts={GRYT_FONTS}
       >
