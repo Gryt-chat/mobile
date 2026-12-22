@@ -1143,14 +1143,14 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
           onEditGroup={direct.kind === "group" ? () => { setInfoOpen(false); setGroupSettings(true); } : undefined}
           onLeave={direct.kind === "group" ? () => { setInfoOpen(false); leaveGroup(direct.conversation_id); } : undefined}
           onImport={direct.kind === "dm" ? () => { setInfoOpen(false); setImportOpen(true); } : undefined}
-          themeRow={{
+          themeRow={"theme" in direct ? {
             name: themeName(shownTheme),
             swatch: shownTheme ? dmBubbles?.sent ?? paint(shownTheme.sent) : { backgroundColor: theme.color.accent },
             onPress: () => {
               setInfoOpen(false);
               setThemeOpen(true);
             },
-          }}
+          } : undefined}
           askedBy={
             direct.kind === "dm"
             && messages.some((m) => m.imported_from && m.sender_server_id === peerId)

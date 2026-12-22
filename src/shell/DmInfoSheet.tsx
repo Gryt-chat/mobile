@@ -66,8 +66,8 @@ export function DmInfoSheet({
   onImport?: () => void;
   /** Their imported messages arrived and none of yours have: offer to add your side. */
   askedBy?: string;
-  /** The conversation's theme: its name, a swatch of its bubbles, and what opens the picker. */
-  themeRow: { name: string; swatch: { backgroundColor?: string; backgroundImage?: string }; onPress: () => void };
+  /** The conversation's theme: its name, a swatch of its bubbles, and what opens the picker. Unset on a server without themes. */
+  themeRow?: { name: string; swatch: { backgroundColor?: string; backgroundImage?: string }; onPress: () => void };
 }) {
   const theme = useTheme();
   const sheet = useSheetInsets();
@@ -168,18 +168,20 @@ export function DmInfoSheet({
             </Pressable>
           ) : null}
           <DmNotifications host={host} conversationId={conversation.conversation_id} />
-          <Pressable
-            onPress={themeRow.onPress}
-            accessibilityRole="button"
-            accessibilityLabel={`Theme, ${themeRow.name}`}
-            style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}
-          >
-            <PaletteIcon size={18} color={theme.color.muted} weight="fill" />
-            <Text style={{ flex: 1, color: theme.color.text, fontSize: 15 }}>Theme</Text>
-            <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: "rgba(127,127,140,0.4)", ...themeRow.swatch }} />
-            <Text style={{ color: theme.color.muted, fontSize: 14 }}>{themeRow.name}</Text>
-            <CaretRightIcon size={14} color={theme.color.muted} weight="bold" />
-          </Pressable>
+          {themeRow ? (
+            <Pressable
+              onPress={themeRow.onPress}
+              accessibilityRole="button"
+              accessibilityLabel={`Theme, ${themeRow.name}`}
+              style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}
+            >
+              <PaletteIcon size={18} color={theme.color.muted} weight="fill" />
+              <Text style={{ flex: 1, color: theme.color.text, fontSize: 15 }}>Theme</Text>
+              <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: "rgba(127,127,140,0.4)", ...themeRow.swatch }} />
+              <Text style={{ color: theme.color.muted, fontSize: 14 }}>{themeRow.name}</Text>
+              <CaretRightIcon size={14} color={theme.color.muted} weight="bold" />
+            </Pressable>
+          ) : null}
           {askedBy && onImport ? (
             <View style={{ gap: 8, padding: 14, borderRadius: 18, backgroundColor: theme.color.surfaceRaised }}>
               <Text style={{ color: theme.color.text, fontSize: 15.5, fontWeight: "700" }}>{askedBy} is bringing your Discord chat over</Text>
