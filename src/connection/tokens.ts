@@ -56,6 +56,26 @@ export async function writeTokens(host: string, tokens: StoredTokens): Promise<v
   }
 }
 
+/** `rotate` asks the server for a new refresh token, and `keepRefreshed` keeps it. An older server ignores it. */
+export const refreshRequest = (refreshToken: string) => ({ refreshToken, rotate: true });
+
+const refreshWrites = new Map<string, Promise<unknown>>();
+
+/**
+ * A rotated refresh token from `token:refreshed` replaces the held one, or the held one stays.
+ * One host's replies are kept in order, so a later reply can't write back a replaced token.
+ */
+export function keepRefreshed(host: string, reply: { accessToken: string; refreshToken?: unknown }): Promise<StoredTokens> {
+  const kept = (refreshWrites.get(host) ?? Promise.resolve()).then(async () => {
+    const rotated = typeof reply.refreshToken === "string" && reply.refreshToken ? reply.refreshToken : undefined;
+    const tokens = { accessToken: reply.accessToken, refreshToken: rotated ?? (await readTokens(host))?.refreshToken };
+    await writeTokens(host, tokens);
+    return tokens;
+  });
+  refreshWrites.set(host, kept.catch(() => undefined));
+  return kept;
+}
+
 export async function clearTokens(host: string): Promise<void> {
   forgetFileAccess(host);
   try {
