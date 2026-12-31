@@ -8,7 +8,7 @@ vi.mock("expo-secure-store", () => ({
   deleteItemAsync: async (key: string) => void disk.delete(key),
 }));
 
-import { keepRefreshed, readTokens, refreshRequest, writeTokens } from "./tokens";
+import { keepRefreshed, readTokens, refreshRefused, refreshRequest, writeTokens } from "./tokens";
 
 const HOST = "chat.example.com:5000";
 
@@ -41,5 +41,21 @@ describe("refresh token rotation", () => {
     expect(first.refreshToken).toBe("rt2");
     expect(second.refreshToken).toBe("rt2");
     expect(await readTokens(HOST)).toEqual({ accessToken: "at3", refreshToken: "rt2" });
+  });
+});
+
+describe("a refused refresh", () => {
+  it("joins again when the server refuses the refresh token or the membership", () => {
+    expect(refreshRefused({ error: "refresh_token_expired", message: "Refresh token expired. Please rejoin." })).toBe(true);
+    expect(refreshRefused({ error: "refresh_token_invalid", message: "Refresh token is invalid or revoked. Please rejoin." })).toBe(true);
+    expect(refreshRefused({ error: "membership_required" })).toBe(true);
+    expect(refreshRefused({ error: "banned" })).toBe(true);
+  });
+
+  it("leaves the token alone on an error a later refresh can get past", () => {
+    expect(refreshRefused("Failed to refresh token")).toBe(false);
+    expect(refreshRefused("Invalid access token")).toBe(false);
+    expect(refreshRefused({ error: "token_expired" })).toBe(false);
+    expect(refreshRefused(null)).toBe(false);
   });
 });

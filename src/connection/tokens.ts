@@ -59,6 +59,12 @@ export async function writeTokens(host: string, tokens: StoredTokens): Promise<v
 /** `rotate` asks the server for a new refresh token, and `keepRefreshed` keeps it. An older server ignores it. */
 export const refreshRequest = (refreshToken: string) => ({ refreshToken, rotate: true });
 
+const REFUSED = ["refresh_token_invalid", "refresh_token_expired", "membership_required", "banned"];
+
+/** A `token:error` no refresh will fix, the same four the desktop client signs out on. */
+export const refreshRefused = (payload: unknown): boolean =>
+  typeof payload === "object" && payload !== null && REFUSED.includes(String((payload as { error?: unknown }).error));
+
 const refreshWrites = new Map<string, Promise<unknown>>();
 
 /**
