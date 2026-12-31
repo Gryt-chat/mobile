@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description    = 'Where the fold is on iPhone Duo.'
   s.author         = 'Gryt'
   s.homepage       = 'https://gryt.chat'
-  s.license        = { :type => 'AGPL-3.0' }
+  s.license        = { :type => 'PolyForm-Noncommercial-1.0.0' }
   s.platforms      = { :ios => '15.1' }
   s.swift_version  = '5.9'
   s.source         = { git: 'https://github.com/Gryt-chat/mobile.git' }
