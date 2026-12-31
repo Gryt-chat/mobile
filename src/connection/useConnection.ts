@@ -27,7 +27,7 @@ import { rememberAccountServer } from "../account/accountServers";
 import { rememberGuestScope } from "../identity/guestHistory";
 import { mayClaim } from "../identity/identityClaims";
 import { cacheDetails, readCachedDetails, type ReadyState } from "./detailsCache";
-import { applyFileAccess, clearTokens, keepRefreshed, readTokens, refreshRequest, restoreFileToken, writeTokens } from "./tokens";
+import { applyFileAccess, clearTokens, keepRefreshed, readTokens, refreshRefused, refreshRequest, restoreFileToken, writeTokens } from "./tokens";
 import type { CoreVoiceLink } from "./rustCore";
 import type { ConnectionState, ServerDetails } from "./types";
 
@@ -411,6 +411,18 @@ export function useConnection(
         socket.emit("token:refresh", refreshRequest(refreshToken));
       });
 
+    // A refused refresh and a refused restore can both land on one connect, and that's one join.
+    let rejoining: Promise<void> | null = null;
+    const joinAgain = () =>
+      (rejoining ??= (async () => {
+        if (detailsTimer) clearTimeout(detailsTimer);
+        detailsTimer = null;
+        await clearTokens(host);
+        if (!cancelled) await join();
+      })().finally(() => {
+        rejoining = null;
+      }));
+
     rejoinRef.current = async () => {
       await clearTokens(host);
       /* `connect` after `disconnect` rather than `socket.connect()` alone: an
@@ -482,6 +494,11 @@ export function useConnection(
       });
     });
 
+    socket.on("token:error", (payload: unknown) => {
+      settleRefresh(null);
+      if (refreshRefused(payload)) void joinAgain();
+    });
+
     /**
      * The session is over and no token will fix it. **Throwing the stored pair
      * away matters**: kept, every launch presents a credential that cannot work.
@@ -517,9 +534,7 @@ export function useConnection(
          * The token was not accepted — revoked, expired past refresh, or the
          * server's token version moved. Drop it and join as if this were new.
          */
-        void clearTokens(host).then(() => {
-          if (!cancelled) void join();
-        });
+        void joinAgain();
         return;
       }
       if (details?.error) {
