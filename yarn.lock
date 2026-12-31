@@ -1327,12 +1327,13 @@
   dependencies:
     nanoid "^3.3.1"
 
-"@gryt/core@0.37.0":
-  version "0.37.0"
-  resolved "https://registry.yarnpkg.com/@gryt/core/-/core-0.37.0.tgz#c03bd5c629ef484b5002102d6ab9489715f6f1be"
-  integrity sha512-WOkwlieJxyfTcookh9KqWkur2c2fh+1+cP8HoOPGCfKvAkitQTHliMAnRkaB+AqI+SlQagHnxuDWi4WhyMWmNQ==
+"@gryt/core@0.38.0":
+  version "0.38.0"
+  resolved "https://registry.yarnpkg.com/@gryt/core/-/core-0.38.0.tgz#94acc5e17c9d353eca7551919176b26720b482da"
+  integrity sha512-AjMpLcp6xZxqNL+8jPIckDA/2lYNwinblApDDZt6PTjOKQWEt5e0frvJWtazN0R0xylzSik+FraLeeO1fG6oaw==
   dependencies:
     "@gryt/crypto" "0.18.1"
+    "@noble/curves" "^2.3.0"
     "@noble/hashes" "^2.3.0"
 
 "@gryt/crypto@0.18.1":
