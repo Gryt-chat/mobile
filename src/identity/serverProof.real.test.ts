@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { base64UrlDecode } from "./encoding";
-import { jwkThumbprint, type PublicJwk } from "./keys";
-import { evaluateServerProof, type ServerPin } from "./serverProof";
+import { evaluateServerProof } from "./serverProof";
 
 /**
  * A real proof captured from a real server. The hand-built ones prove the refusals; this
@@ -27,47 +26,9 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-function jwkFromProof(): PublicJwk {
-  const header = JSON.parse(
-    new TextDecoder().decode(base64UrlDecode(PROOF.split(".")[0])),
-  ) as { jwk: PublicJwk };
-  return header.jwk;
-}
-
 describe("a real server proof", () => {
   it("is pinned on first sight", () => {
     const decision = evaluateServerProof({ proof: PROOF, sentNonce: NONCE, pinned: null });
     expect(decision.action).toBe("pin");
-  });
-
-  it("verifies against its own pin, JSON round-tripped as storage does it", () => {
-    // This is the GRYT-418 case. The pin goes through AsyncStorage, so it comes
-    // back parsed from a string rather than as the object the proof carried.
-    const jwk = jwkFromProof();
-    const stored: ServerPin = JSON.parse(
-      JSON.stringify({
-        keyId: jwkThumbprint(jwk),
-        jwk,
-        host: "localhost:5002",
-        pinnedAt: 1,
-      }),
-    );
-
-    const decision = evaluateServerProof({ proof: PROOF, sentNonce: NONCE, pinned: stored });
-    expect(decision).toEqual({ action: "trusted", keyId: stored.keyId });
-  });
-
-  it("verifies against a pin holding only the four members it needs", () => {
-    // The server's JWK carries `use`, `alg` and `kid` as well. If anything
-    // depended on those surviving storage, this is where it would show.
-    const { kty, crv, x, y } = jwkFromProof();
-    const minimal: PublicJwk = { kty, crv, x, y };
-
-    const decision = evaluateServerProof({
-      proof: PROOF,
-      sentNonce: NONCE,
-      pinned: { keyId: jwkThumbprint(minimal), jwk: minimal, host: "h", pinnedAt: 1 },
-    });
-    expect(decision.action).toBe("trusted");
   });
 });

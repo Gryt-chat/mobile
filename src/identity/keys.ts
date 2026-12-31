@@ -123,6 +123,10 @@ export function setJwtSignatureVerifier(verify: P256Verify | null): void {
   platformP256 = verify;
 }
 
+export function jwtSignatureVerifier(): P256Verify | undefined {
+  return platformP256 ?? undefined;
+}
+
 export function verifyJwtSignature(
   signingInput: string,
   signature: Uint8Array,
