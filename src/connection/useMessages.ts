@@ -185,7 +185,7 @@ export function useMessages(
 
   // Read inside the callback rather than depended on, so asking for an older
   // page does not rebuild the listeners and lose the ones already attached.
-  const oldest = useRef<string | null>(null);
+  const oldest = useRef<PageCursor | null>(null);
   const pending = useRef(false);
   const newest = useRef<string | null>(null);
   const pendingNewer = useRef(false);
@@ -437,7 +437,7 @@ export function useMessages(
         setLoading(false);
         if (!history.anchorFound) return open.resolve("missing");
         const kept = items.filter((m) => !deleted.has(m.message_id));
-        oldest.current = kept[0]?.created_at ?? null;
+        oldest.current = cursorOf(kept[0]);
         newest.current = kept[kept.length - 1]?.created_at ?? null;
         setHasMore(kept.length > 0 && history.hasMore);
         detachedRef.current = !!history.hasNewer;
@@ -469,7 +469,7 @@ export function useMessages(
         // Still short of the present: the oldest end goes, and becomes loadable again.
         if (!reachedPresent && next.length > HISTORY_CAP) {
           next = next.slice(-HISTORY_CAP);
-          oldest.current = next[0].created_at;
+          oldest.current = cursorOf(next[0]);
           setHasMore(true);
         }
         messagesRef.current = next;
@@ -519,8 +519,8 @@ export function useMessages(
       // An empty page means the end regardless of what `hasMore` claims.
       setHasMore(items.length > 0 && history.hasMore);
       // A first page after a reconnect is newer than what is already held further back.
-      const first = items[0]?.created_at;
-      if (first && (!oldest.current || Date.parse(first) < Date.parse(oldest.current))) oldest.current = first;
+      const first = items[0];
+      if (first?.created_at && (!oldest.current || Date.parse(first.created_at) < Date.parse(oldest.current.at))) oldest.current = cursorOf(first);
 
       setLoading(false);
       setLoadingMore(false);
@@ -970,9 +970,13 @@ export function useMessages(
   };
 }
 
-/** A page of the timeline, or of one thread in it. Both are a cursor on time. */
-function fetchPage(socket: Socket, conversationId: string, threadId: string | null, before?: string) {
-  const page = { conversationId, limit: PAGE, ...(before ? { before } : null) };
+type PageCursor = { at: string; id: string };
+
+const cursorOf = (m: { created_at: string; message_id: string } | undefined): PageCursor | null => (m ? { at: m.created_at, id: m.message_id } : null);
+
+/** A page of the timeline, or of one thread in it. Only the timeline takes the id as a tiebreak. */
+function fetchPage(socket: Socket, conversationId: string, threadId: string | null, before?: PageCursor) {
+  const page = { conversationId, limit: PAGE, ...(before ? { before: before.at } : null) };
   if (threadId) socket.emit("thread:fetch", { ...page, threadId });
-  else socket.emit("chat:fetch", page);
+  else socket.emit("chat:fetch", before ? { ...page, beforeMessageId: before.id } : page);
 }
