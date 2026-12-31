@@ -974,9 +974,9 @@ type PageCursor = { at: string; id: string };
 
 const cursorOf = (m: { created_at: string; message_id: string } | undefined): PageCursor | null => (m ? { at: m.created_at, id: m.message_id } : null);
 
-/** A page of the timeline, or of one thread in it. Only the timeline takes the id as a tiebreak. */
+/** A page of the timeline, or of one thread in it. The id breaks a tie between messages sent at the same moment. */
 function fetchPage(socket: Socket, conversationId: string, threadId: string | null, before?: PageCursor) {
-  const page = { conversationId, limit: PAGE, ...(before ? { before: before.at } : null) };
+  const page = { conversationId, limit: PAGE, ...(before ? { before: before.at, beforeMessageId: before.id } : null) };
   if (threadId) socket.emit("thread:fetch", { ...page, threadId });
-  else socket.emit("chat:fetch", before ? { ...page, beforeMessageId: before.id } : page);
+  else socket.emit("chat:fetch", page);
 }

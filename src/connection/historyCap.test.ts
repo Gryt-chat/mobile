@@ -178,6 +178,34 @@ describe("a long scroll up", () => {
     hook.unmount();
   });
 
+  it("asks for older thread replies below the oldest reply's time and id", async () => {
+    const fetches: Record<string, unknown>[] = [];
+    const listeners = new Map<string, Listener>();
+    const replies = rows.slice(0, 3).map((r) => ({ ...r, thread_id: "t" }));
+    const socket = {
+      connected: true,
+      io: { opts: { reconnection: true } },
+      on: (event: string, cb: Listener) => listeners.set(event, cb),
+      off: (event: string) => listeners.delete(event),
+      emit: (event: string, payload: Record<string, unknown> = {}) => {
+        if (event !== "thread:fetch") return;
+        fetches.push(payload);
+        queueMicrotask(() => listeners.get("thread:history")?.({ conversation_id: "general", thread: { thread_id: "t" }, items: replies, hasMore: true }));
+      },
+    };
+    const hook = react.mount(() =>
+      useMessages(socket as unknown as Socket, "general", {
+        threadId: "t",
+        getAccessToken: async () => "token",
+        me: { serverUserId: "me", nickname: "Me" } as never,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    hook.current().loadOlder();
+    expect(fetches.at(-1)).toMatchObject({ threadId: "t", before: replies[0].created_at, beforeMessageId: replies[0].message_id });
+    hook.unmount();
+  });
+
   it("never holds more than the cap, and Jump to present is one fetch", async () => {
     const socket = new FakeSocket();
     const hook = react.mount(() =>
