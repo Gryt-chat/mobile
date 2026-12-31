@@ -163,6 +163,21 @@ describe("a long scroll up", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("asks for an older page below the oldest message's time and id", async () => {
+    const socket = new FakeSocket();
+    const hook = react.mount(() =>
+      useMessages(socket as unknown as Socket, "general", {
+        getAccessToken: async () => "token",
+        me: { serverUserId: "me", nickname: "Me" } as never,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    hook.current().loadOlder();
+    const oldest = rows[TOTAL - PAGE];
+    expect(socket.fetches.at(-1)).toMatchObject({ before: oldest.created_at, beforeMessageId: oldest.message_id });
+    hook.unmount();
+  });
+
   it("never holds more than the cap, and Jump to present is one fetch", async () => {
     const socket = new FakeSocket();
     const hook = react.mount(() =>
