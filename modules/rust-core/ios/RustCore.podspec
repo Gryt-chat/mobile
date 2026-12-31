@@ -5,7 +5,7 @@ Pod::Spec.new do |s|
   s.description    = 'Gryt core sessions from the Rust library, when the build carries it.'
   s.author         = 'Gryt'
   s.homepage       = 'https://gryt.chat'
-  s.license        = { :type => 'AGPL-3.0' }
+  s.license        = { :type => 'PolyForm-Noncommercial-1.0.0' }
   s.platforms      = { :ios => '16.0' }
   s.swift_version  = '5.9'
   s.source         = { git: 'https://github.com/Gryt-chat/mobile.git' }

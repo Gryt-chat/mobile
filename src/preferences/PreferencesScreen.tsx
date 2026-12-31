@@ -174,7 +174,7 @@ export function PreferencesScreen({ embedded }: { embedded?: boolean } = {}) {
           <LinkRow
             icon={<CodeIcon size={22} color={theme.color.text} weight="fill" />}
             label="Source"
-            hint="AGPL-3.0, on GitHub"
+            hint="PolyForm Noncommercial, on GitHub"
             url={SOURCE}
           />
           {/* Under About rather than in a group of their own. Two rows nobody
@@ -198,7 +198,7 @@ export function PreferencesScreen({ embedded }: { embedded?: boolean } = {}) {
             puts it below its own row of buttons. */}
         <Pressable onPress={() => void WebBrowser.openBrowserAsync(LICENSE)}>
           <Text style={{ color: theme.color.muted, fontSize: 12, textAlign: "center" }}>
-            © 2022–2026 Sivert Gullberg Hansen · AGPL-3.0-or-later
+            © 2022–2026 Sivert Gullberg Hansen · PolyForm Noncommercial 1.0.0
           </Text>
         </Pressable>
       </ScrollView>
