@@ -27,7 +27,7 @@ import { rememberAccountServer } from "../account/accountServers";
 import { rememberGuestScope } from "../identity/guestHistory";
 import { mayClaim } from "../identity/identityClaims";
 import { cacheDetails, readCachedDetails, type ReadyState } from "./detailsCache";
-import { applyFileAccess, clearTokens, readTokens, restoreFileToken, writeTokens } from "./tokens";
+import { applyFileAccess, clearTokens, keepRefreshed, readTokens, refreshRequest, restoreFileToken, writeTokens } from "./tokens";
 import type { CoreVoiceLink } from "./rustCore";
 import type { ConnectionState, ServerDetails } from "./types";
 
@@ -282,7 +282,7 @@ export function useConnection(
          */
         adopt(stored.accessToken);
         if (shouldRefresh(stored.accessToken) && stored.refreshToken) {
-          socket.emit("token:refresh", { refreshToken: stored.refreshToken });
+          socket.emit("token:refresh", refreshRequest(stored.refreshToken));
         }
         socket.emit("session:restore", { accessToken: stored.accessToken });
 
@@ -380,7 +380,7 @@ export function useConnection(
 
       const delay = msUntilRefresh(accessToken);
       refreshTimer = setTimeout(
-        () => socket.emit("token:refresh", { refreshToken }),
+        () => socket.emit("token:refresh", refreshRequest(refreshToken)),
         delay ?? 0,
       );
     };
@@ -408,7 +408,7 @@ export function useConnection(
         refreshWaiters.push(resolve);
         if (refreshWaiters.length > 1) return;
         refreshTimeout = setTimeout(() => settleRefresh(null), REFRESH_TIMEOUT_MS);
-        socket.emit("token:refresh", { refreshToken });
+        socket.emit("token:refresh", refreshRequest(refreshToken));
       });
 
     rejoinRef.current = async () => {
@@ -472,17 +472,13 @@ export function useConnection(
       void applyFileAccess(host, { fileKey });
     });
 
-    socket.on("token:refreshed", ({ accessToken, fileToken, fileKey }: { accessToken: string; fileToken?: string; fileKey?: unknown }) => {
+    socket.on("token:refreshed", ({ accessToken, refreshToken, fileToken, fileKey }: { accessToken: string; refreshToken?: unknown; fileToken?: string; fileKey?: unknown }) => {
       adopt(accessToken);
       settleRefresh(accessToken);
       // Neither from a server too old to send one, and then what is held stays.
       void applyFileAccess(host, { fileKey, fileToken });
-      void readTokens(host).then((current) => {
-        void writeTokens(host, {
-          accessToken,
-          refreshToken: current?.refreshToken,
-        });
-        scheduleRefresh(accessToken, current?.refreshToken);
+      void keepRefreshed(host, { accessToken, refreshToken }).then((kept) => {
+        scheduleRefresh(kept.accessToken, kept.refreshToken);
       });
     });
 
