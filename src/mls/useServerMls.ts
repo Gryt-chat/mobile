@@ -13,6 +13,7 @@ import {
 } from "../archive/localArchive";
 import { evaluateMobileMemberKeys } from "../connection/memberKeys";
 import { peerPinStore } from "../connection/peerPins";
+import { waitForProof } from "../connection/proofGate";
 import { dmScopeFor } from "../connection/pins";
 import type { Member } from "../connection/types";
 import { approveAsksOn } from "../account/approveAsks";
@@ -230,6 +231,7 @@ export function useServerMls({
         onOwnDevicesChanged: () => {
           if (made) void checkOwnDevices(ownDevicesCheck(host, storeScope, made, onNewOwnDevice));
         },
+        proved: () => waitForProof(`https://${host}`),
       });
       publishMlsSource(host, made);
       setDmScope(scope);

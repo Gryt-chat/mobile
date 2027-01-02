@@ -1,5 +1,5 @@
 import type { ArchivedMessage, MessageArchive } from "../archive/messageArchive";
-import { acceptImport, applyMlsReaction, type MlsDmContent, type MlsHistoryReaction } from "@gryt/core";
+import { acceptImport, applyMlsReaction, archivedChange, type MlsDmContent, type MlsHistoryReaction } from "@gryt/core";
 
 /** A shared copy's reactions in the shape the archive keeps. */
 export function archivedReactions(reactions: MlsHistoryReaction[]): NonNullable<ArchivedMessage["reactions"]> {
@@ -17,6 +17,7 @@ export async function applyMlsContent(
     conversationId,
     senderId,
     senderDeviceId,
+    self,
     content,
     at,
   }: {
@@ -24,6 +25,8 @@ export async function applyMlsContent(
     conversationId: string;
     senderId: string;
     senderDeviceId?: string;
+    /** Whoever this device belongs to. Copies shared by their own devices count as this device's record. */
+    self: string;
     content: MlsDmContent;
     /** The server's time for it, in ms. */
     at: number;
@@ -67,7 +70,9 @@ export async function applyMlsContent(
     await messages.put([next]);
     return;
   }
-  if (existing && existing.senderId !== senderId) return;
+  const change = archivedChange(existing, { type: content.type, senderId, self });
+  if (change === "refuse") return;
+  const prior = change === "keep" ? existing : undefined;
 
   if (content.type === "message") {
     const record: ArchivedMessage = {
@@ -75,20 +80,18 @@ export async function applyMlsContent(
       conversationId,
       messageId: content.id,
       // A repeat after a crash keeps its first time, so it doesn't jump down the list.
-      sentAt: existing?.sentAt ?? at,
+      sentAt: prior?.sentAt ?? at,
       senderId,
       text: content.text,
       attachments: content.attachments ?? {},
     };
     if (senderDeviceId) record.senderDeviceId = senderDeviceId;
     if (content.replyTo) record.replyTo = content.replyTo;
-    if (existing?.reactions?.length) record.reactions = existing.reactions;
+    if (prior?.reactions?.length) record.reactions = prior.reactions;
     await messages.put([record]);
-  } else if (!existing) {
-    // An edit or delete for something this phone never had.
-  } else if (content.type === "edit") {
-    await messages.put([{ ...existing, text: content.text, editedAt: at }]);
-  } else {
+  } else if (prior && content.type === "edit") {
+    await messages.put([{ ...prior, text: content.text, editedAt: at }]);
+  } else if (prior) {
     await messages.remove(scope, conversationId, content.id);
   }
 }
