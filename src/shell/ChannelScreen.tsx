@@ -143,7 +143,7 @@ import { type PeerPin, sealAttachment, type SealedAttachmentKey } from "@gryt/cr
 
 import { forgetSealedAttachments } from "../chat/sealedAttachments";
 import { sealedPlaceholder } from "../chat/sealedText";
-import { sealingNotice } from "../chat/sealingNotice";
+import { plaintextAskKey, sealingNotice } from "../chat/sealingNotice";
 import { isLapsedPlanMode, planLineFor, planModeRefusalText } from "../server/planMode";
 import { PausedServer, PlanBanner, ServerGone, StorageFullLine } from "./PlanBanner";
 import { useServerGone } from "../server/useServerGone";
@@ -403,10 +403,24 @@ export function ChannelScreen({ channelId }: { channelId?: string } = {}) {
     : null;
 
   const toast = useToast();
+  /* Asked once per conversation and blocking state, as on the desktop. Kept in a ref, so a remount asks again. */
+  const plaintextOk = useRef(new Set<string>());
+  const confirmSend = useConfirm();
   const beforeSend = async (): Promise<boolean> => {
-    if (onMls || !sealing.pending) return true;
-    toast.show({ title: "This conversation is still loading. Try again in a moment." });
-    return false;
+    if (onMls) return true;
+    if (sealing.pending) {
+      toast.show({ title: "This conversation is still loading. Try again in a moment." });
+      return false;
+    }
+    const key = isDirect && id ? plaintextAskKey(sealing.decision, id) : null;
+    if (!key || plaintextOk.current.has(key)) return true;
+    const ok = await confirmSend({
+      title: "Send this without encryption?",
+      message: `${notice ?? ""} Whoever runs this server will be able to read it.`.trim(),
+      confirm: "Send unencrypted",
+    });
+    if (ok) plaintextOk.current.add(key);
+    return ok;
   };
   useEffect(() => {
     if (!socket || !focused) return;

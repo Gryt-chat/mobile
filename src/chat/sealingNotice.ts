@@ -35,3 +35,9 @@ export function sealingNotice(
 export function sealPending(members: readonly object[] | null, keys: object | null | undefined, myServerUserId: string | null | undefined): boolean {
   return members !== null && (keys === undefined || !myServerUserId);
 }
+
+/** Which plaintext send has to be asked about, one key per conversation and blocking state, or null to send. */
+export function plaintextAskKey(decision: SealDecision, conversationId: string): string | null {
+  if (decision.kind !== "plaintext" || decision.blockedBy.length === 0) return null;
+  return `${conversationId} ${decision.blockedBy.map((b) => `${b.memberId}:${b.reason}`).sort().join("|")}`;
+}

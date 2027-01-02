@@ -1,7 +1,7 @@
 import type { SealDecision } from "@gryt/crypto";
 import { describe, expect, it } from "vitest";
 
-import { sealingNotice, sealPending } from "./sealingNotice";
+import { plaintextAskKey, sealPending, sealingNotice } from "./sealingNotice";
 
 /**
  * The one line that says a message is going out in the open. Everything it can get wrong
@@ -131,5 +131,17 @@ describe("holding a DM send while this phone's key or id loads (GRYT-2689)", () 
     // No key at all is not loading: the notice names this device and the send goes on.
     expect(sealPending(dm, null, "u1")).toBe(false);
     expect(sealPending(null, undefined, null)).toBe(false);
+  });
+});
+
+describe("plaintextAskKey (GRYT-2688)", () => {
+  it("asks about a blocked send, again when the blocking changes, and never about a sealed one", () => {
+    const own: SealDecision = { kind: "plaintext", blockedBy: [{ memberId: "", reason: "own-key" }] };
+    const theirs: SealDecision = { kind: "plaintext", blockedBy: [{ memberId: "u1", reason: "changed" }] };
+    expect(plaintextAskKey(own, "dm_1")).not.toBe(null);
+    expect(plaintextAskKey(own, "dm_1")).not.toBe(plaintextAskKey(theirs, "dm_1"));
+    expect(plaintextAskKey(own, "dm_1")).not.toBe(plaintextAskKey(own, "dm_2"));
+    expect(plaintextAskKey({ kind: "plaintext", blockedBy: [] }, "dm_1")).toBe(null);
+    expect(plaintextAskKey({ kind: "seal", recipients: [] }, "dm_1")).toBe(null);
   });
 });
